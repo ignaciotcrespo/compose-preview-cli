@@ -8,18 +8,46 @@ A terminal UI for browsing and running Jetpack Compose `@Preview` composables �
 
 ## The problem
 
-You want to check a Compose preview. You open Android Studio. You wait. And wait. Just to see a button in dark mode.
+You want to check a Compose preview. You open Android Studio. You wait 2 minutes for it to index. You navigate to the file. You wait for the preview to render. All that just to see a button in dark mode.
 
-**compose-preview** scans your project for `@Preview` functions and lets you launch them on a connected device directly from the terminal.
+**compose-preview** scans your project for `@Preview` functions and lets you browse and launch them on a connected device — directly from the terminal, in seconds.
+
+## Screenshot
+
+```
+ Compose Preview Browser — SampleApp · Pixel_6a
+ / Filter: login
+╭ 1 Modules ─────────────╮╭ 2 Previews (8) ──────────────────────────────────╮
+│ ▸ :composeApp (0)       ││ ▸ LoginScreenEmptyDarkPreview (Login - Dark)     │
+│   :feature:auth (8)     ││   LoginScreenEmptyLightPreview (Login - Light)   │
+│   :feature:booking (0)  ││   LoginScreenFilledDarkPreview (Login - Filled)  │
+│   :feature:home (0)     ││   LoginScreenLoadingDarkPreview (Login - Loading)│
+│   :feature:map (0)      ││   LoginScreenErrorDarkPreview (Login - Error)    │
+│   :feature:settings (0) ││   LoginFormContentEmptyDarkPreview (LoginForm)   │
+│   :shared:presentation  ││   LoginFormContentFilledDarkPreview (LoginForm)  │
+│     (0)                 ││   LoginFormContentLoadingDarkPreview (LoginForm) │
+│                         ││                                                  │
+│                         ││                                                  │
+│                         ││                                                  │
+╰─────────────────────────╯╰──────────────────────────────────────────────────╯
+╭ Details ────────────────────────────────────────────────────────────────────╮
+│ FQN: com.example.feature.auth.LoginScreenPreviewKt.LoginScreenEmptyDark.. │
+│ File: feature/auth/src/androidMain/.../preview/LoginScreenPreview.kt:42   │
+│ Params: showBackground=true, backgroundColor=0xFF111111                   │
+╰─────────────────────────────────────────────────────────────────────────────╯
+ ● Launched: LoginScreenEmptyDarkPreview (com.example.app.dev)
+ enter run · b build · / filter · q quit
+```
 
 ## What it does
 
-- **Scan** — Discovers all `@Preview` composables across all Gradle modules
-- **Browse** — Navigate modules and previews in a two-panel TUI
-- **Run** — Launch any preview on a connected device via ADB
-- **Build** — Trigger Gradle builds without leaving the TUI
-- **Filter** — Search previews by name
-- **Details** — See FQN, file path, and annotation parameters
+- **Scan** — Discovers all `@Preview` composables across all Gradle modules automatically
+- **Browse** — Navigate modules and previews in a two-panel TUI with keyboard and mouse
+- **Search** — Live filter bar (`/`) matches preview names across all modules, counts update in real time
+- **Run** — Launch any preview on a connected device via ADB with `Enter`
+- **Build** — Trigger Gradle install tasks (`b`) with automatic variant detection (dev, qa, accept, production)
+- **Details** — See fully qualified name, file path, line number, and `@Preview` parameters
+- **Stale detection** — Warns when source files are newer than the installed APK
 
 ## Install
 
@@ -50,33 +78,105 @@ compose-preview
 compose-preview /path/to/android/project
 ```
 
+### Layout
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│ Compose Preview Browser — <project> · <device>                     │  header
+├─────────────────────────────────────────────────────────────────────┤
+│ / Press / to filter previews                                       │  search bar
+├────────────────────┬────────────────────────────────────────────────┤
+│ 1 Modules          │ 2 Previews (88)                               │
+│                    │                                                │
+│ ▸ :composeApp (2)  │ ▸ AppAndroidPreview                           │
+│   :feature:auth    │   AppPreview                                  │  main panels
+│     (30)           │                                                │
+│   :feature:home    │                                                │
+│     (11)           │                                                │
+│   ...              │                                                │
+├────────────────────┴────────────────────────────────────────────────┤
+│ Details                                                             │
+│ FQN: com.example.MainActivityKt.AppAndroidPreview                  │  details
+│ File: composeApp/src/androidMain/.../MainActivity.kt:41            │
+├─────────────────────────────────────────────────────────────────────┤
+│ ⚠ sources changed since last build — press 'b' to rebuild         │  status
+├─────────────────────────────────────────────────────────────────────┤
+│ enter run · b build · / filter · q quit                            │  help
+└─────────────────────────────────────────────────────────────────────┘
+```
+
 ### Key bindings
 
 | Key | Action |
 |-----|--------|
-| `j/k` or `↑/↓` | Navigate |
-| `Tab` | Switch between Modules and Previews |
-| `Enter` | Run selected preview on device |
-| `b` | Build & install debug APK |
-| `f` | Filter previews by name |
-| `Esc` | Clear filter |
+| `/` | Focus search bar — type to filter previews live |
+| `Tab` | Exit search / switch between Modules and Previews panels |
+| `Enter` | Run selected preview on device (or confirm search) |
+| `Esc` | Clear filter and exit search |
+| `j/k` or `↑/↓` | Navigate items in focused panel |
+| `b` | Build & install debug APK (auto-detects build variants) |
+| `1` / `2` | Focus Modules / Previews panel directly |
 | `q` | Quit |
+| Mouse click | Select item in any panel |
+| Mouse wheel | Scroll within panels |
+
+### Search / Filter
+
+Press `/` to activate the search bar. As you type, previews are filtered across **all modules** in real time:
+
+```
+ / Filter: dark█
+╭ 1 Modules ─────────────╮╭ 2 Previews (23) ─────────────────────────────────╮
+│ ▸ :feature:auth (12)    ││ ▸ LoginScreenEmptyDarkPreview (Login - Dark)     │
+│   :feature:home (5)     ││   LoginScreenFilledDarkPreview (Login - Filled)  │
+│   :feature:map (4)      ││   LoginScreenLoadingDarkPreview (Login - Loading)│
+│   :feature:settings (2) ││   LoginScreenErrorDarkPreview (Login - Error)    │
+│   :composeApp (0)       ││   ...                                            │
+╰─────────────────────────╯╰──────────────────────────────────────────────────╯
+ type to filter · tab panels · esc clear · enter confirm
+```
+
+Module counts update to show only matching previews. Press `Tab` to move to the panels with the filter active, or `Esc` to clear it.
+
+### Build variants
+
+When you press `b`, compose-preview queries Gradle for all available install tasks. If your project has multiple build variants (dev, qa, accept, production), you get a quick-select prompt:
+
+```
+Build variant: [D]evDebug [A]cceptDebug [Q]aDebug [P]roductionDebug
+```
+
+Press the highlighted letter to select. The choice is remembered for subsequent builds.
 
 ## Requirements
 
-- **ADB** on your PATH (from Android SDK)
-- A connected device or emulator
-- The debug APK must be installed (use `b` to build+install)
-- `androidx.compose.ui:ui-tooling` as a `debugImplementation` dependency
+- **ADB** on your PATH (from Android SDK platform-tools)
+- A connected Android device or emulator
+- The debug APK must be installed on the device (use `b` to build+install)
+- `androidx.compose.ui:ui-tooling` as a `debugImplementation` dependency in your app module:
+
+```kotlin
+// In your app's build.gradle.kts
+debugImplementation("androidx.compose.ui:ui-tooling")
+```
 
 ## How it works
 
-1. Walks your Gradle project to discover modules (`build.gradle.kts`)
-2. Scans `.kt` files for `@Preview` annotations
-3. Extracts function names, packages, and JVM class names
-4. Launches `PreviewActivity` via ADB with the composable FQN
+1. **Discover** — Walks your Gradle project to find modules via `build.gradle.kts` files
+2. **Scan** — Parses `.kt` files for `@Preview` annotations using regex (fast, no compilation needed)
+3. **Resolve** — Extracts package name, JVM class name (`FileNameKt`), function name, and preview parameters
+4. **Launch** — Sends `adb shell am start` with the composable FQN to `PreviewActivity`
+5. **Detect** — Auto-discovers the installed app package, trying all flavor variants
 
 Works with both pure Android and Kotlin Multiplatform (KMP) projects.
+
+## Supported project structures
+
+- Single-module Android projects
+- Multi-module Android projects with feature modules
+- Kotlin Multiplatform (KMP) projects with `composeApp` module
+- Projects with product flavors (dev, qa, staging, production, etc.)
+- Projects using `applicationId`, `namespace`, or both
 
 ## License
 
