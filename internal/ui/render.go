@@ -28,7 +28,7 @@ func (m Model) moduleHasScreenshots(mod scanner.Module) bool {
 		return false
 	}
 	for _, p := range mod.Previews {
-		if m.screenshotCache.Get(p.FQN) != nil {
+		if m.screenshotCache.Get(p.CacheKey()) != nil {
 			return true
 		}
 	}
@@ -136,7 +136,7 @@ func (m Model) renderPreviewsContent(maxLines int) panelContent {
 			name += " (" + p.PreviewName + ")"
 		}
 		marker := ""
-		if m.screenshotCache != nil && m.screenshotCache.Get(p.FQN) != nil {
+		if m.screenshotCache != nil && m.screenshotCache.Get(p.CacheKey()) != nil {
 			marker = screenshotMarkerStyle.Render(" ◉")
 		}
 		b.WriteString(cursor + style.Render(name) + marker + "\n")
@@ -196,6 +196,9 @@ func (m Model) renderHelp() string {
 	webLabel := "w web"
 	if m.webServer != nil {
 		webLabel = "w stop web"
+	}
+	if m.host {
+		return helpStyle.Render(" enter render · s render · f fullscreen HD · " + webLabel + " · R discover · / filter · q quit")
 	}
 	parts := []string{"enter run", "s screenshot", "f fullscreen HD", webLabel, "i install", "/ filter", "d device", "x kill emu", "q quit"}
 	return helpStyle.Render(" " + strings.Join(parts, " · "))

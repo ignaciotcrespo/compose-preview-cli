@@ -1,0 +1,190 @@
+{
+  "project": "/path/to/sample-library",
+  "target": "@debug",
+  "fqn": "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+  "binary": "/private/tmp/compose-preview-benchmark-before",
+  "platform": "macOS-26.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "complete": true,
+  "startedAt": "2026-12-11T22:39:40-0300",
+  "source": "/path/to/sample-library/src/androidMain/kotlin/com/example/feature/auth/presentation/login/preview/LoginComponentsPreview.kt",
+  "studioBuildTask": null,
+  "originalSourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+  "artifacts": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca",
+  "buildArgs": [],
+  "samples": [
+    {
+      "scenario": "warmup",
+      "sample": 0,
+      "elapsedMs": 5137.796,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/warmup-0/preview.png",
+      "command": [
+        "/private/tmp/compose-preview-benchmark-before",
+        "/path/to/sample-library",
+        "--target",
+        "@debug",
+        "--screenshot",
+        "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output",
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/warmup-0/preview.png"
+      ],
+      "buildLogs": [],
+      "buildPhases": [],
+      "studioPreparationBuild": null
+    },
+    {
+      "scenario": "warm",
+      "sample": 1,
+      "elapsedMs": 3505.747,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/warm-1/preview.png",
+      "command": [
+        "/private/tmp/compose-preview-benchmark-before",
+        "/path/to/sample-library",
+        "--target",
+        "@debug",
+        "--screenshot",
+        "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output",
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/warm-1/preview.png"
+      ],
+      "buildLogs": [],
+      "buildPhases": [],
+      "studioPreparationBuild": null
+    },
+    {
+      "scenario": "warm",
+      "sample": 2,
+      "elapsedMs": 3406.164,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/warm-2/preview.png",
+      "command": [
+        "/private/tmp/compose-preview-benchmark-before",
+        "/path/to/sample-library",
+        "--target",
+        "@debug",
+        "--screenshot",
+        "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output",
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/warm-2/preview.png"
+      ],
+      "buildLogs": [],
+      "buildPhases": [],
+      "studioPreparationBuild": null
+    },
+    {
+      "scenario": "warm",
+      "sample": 3,
+      "elapsedMs": 3544.302,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/warm-3/preview.png",
+      "command": [
+        "/private/tmp/compose-preview-benchmark-before",
+        "/path/to/sample-library",
+        "--target",
+        "@debug",
+        "--screenshot",
+        "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output",
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/warm-3/preview.png"
+      ],
+      "buildLogs": [],
+      "buildPhases": [],
+      "studioPreparationBuild": null
+    },
+    {
+      "scenario": "edit",
+      "sample": 1,
+      "elapsedMs": 3723.89,
+      "pngSha256": "d2e1a1b3514cf82a619ed1a7c6ba5711fbe7ec6165e253dd4c8ded3eaa6cdd5a",
+      "sourceSha256": "a6dcb55c56604abc7df69ab8c2b975d66997ad8cb95d4ee41cee41b181e2096c",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/edit-1/preview.png",
+      "command": [
+        "/private/tmp/compose-preview-benchmark-before",
+        "/path/to/sample-library",
+        "--target",
+        "@debug",
+        "--screenshot",
+        "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output",
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/edit-1/preview.png"
+      ],
+      "buildLogs": [],
+      "buildPhases": [],
+      "studioPreparationBuild": null
+    },
+    {
+      "scenario": "edit",
+      "sample": 2,
+      "elapsedMs": 3639.701,
+      "pngSha256": "0bb9fd385ca7bd63b0547ba99661b41cd1d801b16d9b197b669f190a9083f1b1",
+      "sourceSha256": "19ed21374c54016fed2e6ea575d55e35a7853b01702b9ba79ee22ac386a879b8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/edit-2/preview.png",
+      "command": [
+        "/private/tmp/compose-preview-benchmark-before",
+        "/path/to/sample-library",
+        "--target",
+        "@debug",
+        "--screenshot",
+        "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output",
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/edit-2/preview.png"
+      ],
+      "buildLogs": [],
+      "buildPhases": [],
+      "studioPreparationBuild": null
+    },
+    {
+      "scenario": "edit",
+      "sample": 3,
+      "elapsedMs": 3627.644,
+      "pngSha256": "192405aee28eb98feda1f994d5ecfd25fff670bcc73c5b872f7f10a8fc08f7f6",
+      "sourceSha256": "51699def853b329e6bec717b9b4da72694bdc2fbed806cdab86d3770bf62bb46",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/edit-3/preview.png",
+      "command": [
+        "/private/tmp/compose-preview-benchmark-before",
+        "/path/to/sample-library",
+        "--target",
+        "@debug",
+        "--screenshot",
+        "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output",
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-n5xfueca/edit-3/preview.png"
+      ],
+      "buildLogs": [],
+      "buildPhases": [],
+      "studioPreparationBuild": null
+    }
+  ],
+  "coldDefinition": "one-shot renderer + --no-daemon single-use Gradle; existing disk/build/compiler caches retained",
+  "endpoint": "completed subprocess and readable, validated PNG; excludes terminal painting/browser polling",
+  "summary": {
+    "warmup": {
+      "samples": 1,
+      "medianMs": 5137.8,
+      "p95Ms": 5137.8,
+      "minMs": 5137.8,
+      "maxMs": 5137.8
+    },
+    "warm": {
+      "samples": 3,
+      "medianMs": 3505.75,
+      "p95Ms": 3544.3,
+      "minMs": 3406.16,
+      "maxMs": 3544.3
+    },
+    "edit": {
+      "samples": 3,
+      "medianMs": 3639.7,
+      "p95Ms": 3723.89,
+      "minMs": 3627.64,
+      "maxMs": 3723.89
+    }
+  },
+  "sourceRestored": true
+}

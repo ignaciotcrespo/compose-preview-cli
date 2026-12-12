@@ -1,0 +1,232 @@
+{
+  "project": "/path/to/sample-library",
+  "target": ":@debug",
+  "fqn": "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+  "binary": "android",
+  "platform": "macOS-26.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "startedAt": "2026-12-11T22:26:18-0300",
+  "source": "/path/to/sample-library/src/androidMain/kotlin/com/example/feature/auth/presentation/login/preview/LoginComponentsPreview.kt",
+  "originalSourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+  "artifacts": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr",
+  "buildArgs": [
+    "--configuration-cache"
+  ],
+  "samples": [
+    {
+      "scenario": "warmup",
+      "sample": 0,
+      "elapsedMs": 3046.014,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/warmup-0/com/example/feature/auth/presentation/login/preview/LoginComponentsPreviewKt/PasswordTextFieldEmptyDarkPreview_0.png",
+      "command": [
+        "android",
+        "preview",
+        "render",
+        ":@debug",
+        "--format=json",
+        "--fqn=com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/warmup-0",
+        "--daemon",
+        "--",
+        "--configuration-cache"
+      ],
+      "buildLogs": [
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/build-log-18101473825269608911.log"
+      ],
+      "buildPhases": [
+        "BUILD SUCCESSFUL in 1s",
+        "\u001b[90mGradle build (:generateDebugComposePreviewRunfiles) completed in 2.21s\u001b[0m"
+      ]
+    },
+    {
+      "scenario": "warm",
+      "sample": 1,
+      "elapsedMs": 1429.489,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/warm-1/com/example/feature/auth/presentation/login/preview/LoginComponentsPreviewKt/PasswordTextFieldEmptyDarkPreview_0.png",
+      "command": [
+        "android",
+        "preview",
+        "render",
+        ":@debug",
+        "--format=json",
+        "--fqn=com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/warm-1",
+        "--daemon",
+        "--",
+        "--configuration-cache"
+      ],
+      "buildLogs": [
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/build-log-9487107651879757335.log"
+      ],
+      "buildPhases": [
+        "BUILD SUCCESSFUL in 356ms",
+        "\u001b[90mGradle build (:generateDebugComposePreviewRunfiles) completed in 619ms\u001b[0m"
+      ]
+    },
+    {
+      "scenario": "warm",
+      "sample": 2,
+      "elapsedMs": 1471.104,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/warm-2/com/example/feature/auth/presentation/login/preview/LoginComponentsPreviewKt/PasswordTextFieldEmptyDarkPreview_0.png",
+      "command": [
+        "android",
+        "preview",
+        "render",
+        ":@debug",
+        "--format=json",
+        "--fqn=com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/warm-2",
+        "--daemon",
+        "--",
+        "--configuration-cache"
+      ],
+      "buildLogs": [
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/build-log-3029755508124739407.log"
+      ],
+      "buildPhases": [
+        "BUILD SUCCESSFUL in 309ms",
+        "\u001b[90mGradle build (:generateDebugComposePreviewRunfiles) completed in 678ms\u001b[0m"
+      ]
+    },
+    {
+      "scenario": "warm",
+      "sample": 3,
+      "elapsedMs": 1393.833,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/warm-3/com/example/feature/auth/presentation/login/preview/LoginComponentsPreviewKt/PasswordTextFieldEmptyDarkPreview_0.png",
+      "command": [
+        "android",
+        "preview",
+        "render",
+        ":@debug",
+        "--format=json",
+        "--fqn=com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/warm-3",
+        "--daemon",
+        "--",
+        "--configuration-cache"
+      ],
+      "buildLogs": [
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/build-log-2816998802525535471.log"
+      ],
+      "buildPhases": [
+        "BUILD SUCCESSFUL in 322ms",
+        "\u001b[90mGradle build (:generateDebugComposePreviewRunfiles) completed in 596ms\u001b[0m"
+      ]
+    },
+    {
+      "scenario": "edit",
+      "sample": 1,
+      "elapsedMs": 2191.196,
+      "pngSha256": "d2e1a1b3514cf82a619ed1a7c6ba5711fbe7ec6165e253dd4c8ded3eaa6cdd5a",
+      "sourceSha256": "a6dcb55c56604abc7df69ab8c2b975d66997ad8cb95d4ee41cee41b181e2096c",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/edit-1/com/example/feature/auth/presentation/login/preview/LoginComponentsPreviewKt/PasswordTextFieldEmptyDarkPreview_0.png",
+      "command": [
+        "android",
+        "preview",
+        "render",
+        ":@debug",
+        "--format=json",
+        "--fqn=com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/edit-1",
+        "--daemon",
+        "--",
+        "--configuration-cache"
+      ],
+      "buildLogs": [
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/build-log-2600132493110449777.log"
+      ],
+      "buildPhases": [
+        "BUILD SUCCESSFUL in 810ms",
+        "\u001b[90mGradle build (:generateDebugComposePreviewRunfiles) completed in 1.06s\u001b[0m"
+      ]
+    },
+    {
+      "scenario": "edit",
+      "sample": 2,
+      "elapsedMs": 1793.954,
+      "pngSha256": "0bb9fd385ca7bd63b0547ba99661b41cd1d801b16d9b197b669f190a9083f1b1",
+      "sourceSha256": "19ed21374c54016fed2e6ea575d55e35a7853b01702b9ba79ee22ac386a879b8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/edit-2/com/example/feature/auth/presentation/login/preview/LoginComponentsPreviewKt/PasswordTextFieldEmptyDarkPreview_0.png",
+      "command": [
+        "android",
+        "preview",
+        "render",
+        ":@debug",
+        "--format=json",
+        "--fqn=com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/edit-2",
+        "--daemon",
+        "--",
+        "--configuration-cache"
+      ],
+      "buildLogs": [
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/build-log-9988857222794609699.log"
+      ],
+      "buildPhases": [
+        "BUILD SUCCESSFUL in 668ms",
+        "\u001b[90mGradle build (:generateDebugComposePreviewRunfiles) completed in 921ms\u001b[0m"
+      ]
+    },
+    {
+      "scenario": "edit",
+      "sample": 3,
+      "elapsedMs": 2001.823,
+      "pngSha256": "192405aee28eb98feda1f994d5ecfd25fff670bcc73c5b872f7f10a8fc08f7f6",
+      "sourceSha256": "51699def853b329e6bec717b9b4da72694bdc2fbed806cdab86d3770bf62bb46",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/edit-3/com/example/feature/auth/presentation/login/preview/LoginComponentsPreviewKt/PasswordTextFieldEmptyDarkPreview_0.png",
+      "command": [
+        "android",
+        "preview",
+        "render",
+        ":@debug",
+        "--format=json",
+        "--fqn=com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+        "--output=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-p2i0_pcr/edit-3",
+        "--daemon",
+        "--",
+        "--configuration-cache"
+      ],
+      "buildLogs": [
+        "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/build-log-10638495427610471484.log"
+      ],
+      "buildPhases": [
+        "BUILD SUCCESSFUL in 564ms",
+        "\u001b[90mGradle build (:generateDebugComposePreviewRunfiles) completed in 823ms\u001b[0m"
+      ]
+    }
+  ],
+  "coldDefinition": "one-shot renderer + --no-daemon single-use Gradle; existing disk/build/compiler caches retained",
+  "endpoint": "completed subprocess and readable, validated PNG; excludes terminal painting/browser polling",
+  "summary": {
+    "warmup": {
+      "samples": 1,
+      "medianMs": 3046.01,
+      "p95Ms": 3046.01,
+      "minMs": 3046.01,
+      "maxMs": 3046.01
+    },
+    "warm": {
+      "samples": 3,
+      "medianMs": 1429.49,
+      "p95Ms": 1471.1,
+      "minMs": 1393.83,
+      "maxMs": 1471.1
+    },
+    "edit": {
+      "samples": 3,
+      "medianMs": 2001.82,
+      "p95Ms": 2191.2,
+      "minMs": 1793.95,
+      "maxMs": 2191.2
+    }
+  },
+  "sourceRestored": true
+}

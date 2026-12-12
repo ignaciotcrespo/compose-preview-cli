@@ -1,0 +1,83 @@
+{
+  "project": "/path/to/sample-library",
+  "preview": "PasswordTextFieldEmptyDarkPreview",
+  "binary": "/private/tmp/compose-preview-benchmark-after",
+  "endpoint": "published current.png + hasScreenshot state (10ms observer); includes watch/debounce for edits",
+  "artifacts": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-tui-benchmark-14chubri",
+  "complete": true,
+  "samples": [
+    {
+      "scenario": "warm",
+      "sample": 1,
+      "elapsedMs": 1597.478,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 2,
+      "elapsedMs": 1687.413,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 3,
+      "elapsedMs": 1642.603,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 4,
+      "elapsedMs": 1660.028,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 5,
+      "elapsedMs": 1628.701,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "edit",
+      "sample": 1,
+      "elapsedMs": 1956.186,
+      "pngSha256": "ef34fdea7697d5aee6d6e5aea252827e3291f8af7e89994df03818d4b0c887fa"
+    },
+    {
+      "scenario": "edit",
+      "sample": 2,
+      "elapsedMs": 1786.86,
+      "pngSha256": "80b72e702a8bf1d85b6ab21dcb7091c5a27df0803da668da55ad2d913db97705"
+    },
+    {
+      "scenario": "edit",
+      "sample": 3,
+      "elapsedMs": 1897.287,
+      "pngSha256": "92cd4833f4d254865c79652254c8e213653560dbbd2f27bc784a5d05e66b1761"
+    },
+    {
+      "scenario": "edit",
+      "sample": 4,
+      "elapsedMs": 1838.166,
+      "pngSha256": "eed0f2cbcb6dc8a346476c1d0fabe45d3bc71b337818f2e60a91783d04b76136"
+    },
+    {
+      "scenario": "edit",
+      "sample": 5,
+      "elapsedMs": 1712.178,
+      "pngSha256": "4f6af7a817763b32d7f284ddae32e439f891a479d34e6f44783ab55521d7e037"
+    }
+  ],
+  "summary": {
+    "warm": {
+      "samples": 5,
+      "medianMs": 1642.6,
+      "p95Ms": 1687.41
+    },
+    "edit": {
+      "samples": 5,
+      "medianMs": 1838.17,
+      "p95Ms": 1956.19
+    }
+  },
+  "sourceRestored": true
+}

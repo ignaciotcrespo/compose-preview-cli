@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-11",
+  "machine": "Apple M4",
+  "memoryGiB": 24,
+  "os": "macOS 26.2 (25C56)",
+  "go": "1.26.1 darwin/arm64",
+  "androidCli": "1.1.16717390",
+  "androidStudio": "Rabbit 1 | 2026.2.1",
+  "gradle": "8.9",
+  "kotlin": "2.2.0",
+  "agp": "8.7.3",
+  "composeMultiplatform": "1.8.2",
+  "uiTooling": "1.7.8",
+  "baselineCode": "working tree at start of this optimization turn",
+  "binaries": {
+    "before": {
+      "path": "/private/tmp/compose-preview-benchmark-before",
+      "sha256": "36ba813cb48a122be756eb0441a35565a919d9c4b9bf2d9786ee2abdda6b2442"
+    },
+    "after": {
+      "path": "/private/tmp/compose-preview-benchmark-after",
+      "sha256": "fee033549f4fbbdfa5b0e2ec86055c1f7c5961bae66fae80f4ba4e16fd6b491e"
+    },
+    "persistentSession": {
+      "path": "/private/tmp/compose-preview-session-test",
+      "sha256": "1b939864cc63c52fc7d0fc40936557b97d938bb7de323bbfe8c201d6b45ab56c"
+    }
+  },
+  "baseRevision": "5c64a0768cbf2e709dfddf8df0058371e4e7123c",
+  "persistentSession": {
+    "cliVersion": "1.1.16717390",
+    "cliJarSha256": "90d8fa176378d4dd75a4b1689c9289cc014534f3ed6f6780381eb094078b6872",
+    "gradle": "8.9",
+    "java": "OpenJDK 17.0.18",
+    "helperJavaSha256": "51794490ef3e2e4b705867e1ed90beda3188134663224289b8222d3c167c4022",
+    "runtimeScope": "macOS arm64 only; cached dependencies and warmed shared Gradle/Kotlin daemons"
+  }
+}

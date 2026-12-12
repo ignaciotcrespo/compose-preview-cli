@@ -1,0 +1,146 @@
+{
+  "project": "/path/to/sample-library",
+  "preview": "PasswordTextFieldEmptyDarkPreview",
+  "binary": "/private/tmp/compose-preview-session-test",
+  "extraArgs": [
+    "--experimental-session"
+  ],
+  "endpoint": "published current.png + hasScreenshot state (10ms observer); includes watch/debounce for edits",
+  "artifacts": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-tui-benchmark-mjrbbgi0",
+  "complete": true,
+  "samples": [
+    {
+      "scenario": "warm",
+      "sample": 1,
+      "elapsedMs": 678.398,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 2,
+      "elapsedMs": 610.076,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 3,
+      "elapsedMs": 555.541,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 4,
+      "elapsedMs": 619.456,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 5,
+      "elapsedMs": 550.767,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 6,
+      "elapsedMs": 583.731,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 7,
+      "elapsedMs": 549.054,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 8,
+      "elapsedMs": 577.038,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 9,
+      "elapsedMs": 750.311,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 10,
+      "elapsedMs": 671.301,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "edit",
+      "sample": 1,
+      "elapsedMs": 847.581,
+      "pngSha256": "ef34fdea7697d5aee6d6e5aea252827e3291f8af7e89994df03818d4b0c887fa"
+    },
+    {
+      "scenario": "edit",
+      "sample": 2,
+      "elapsedMs": 808.795,
+      "pngSha256": "80b72e702a8bf1d85b6ab21dcb7091c5a27df0803da668da55ad2d913db97705"
+    },
+    {
+      "scenario": "edit",
+      "sample": 3,
+      "elapsedMs": 797.14,
+      "pngSha256": "92cd4833f4d254865c79652254c8e213653560dbbd2f27bc784a5d05e66b1761"
+    },
+    {
+      "scenario": "edit",
+      "sample": 4,
+      "elapsedMs": 829.977,
+      "pngSha256": "eed0f2cbcb6dc8a346476c1d0fabe45d3bc71b337818f2e60a91783d04b76136"
+    },
+    {
+      "scenario": "edit",
+      "sample": 5,
+      "elapsedMs": 716.427,
+      "pngSha256": "4f6af7a817763b32d7f284ddae32e439f891a479d34e6f44783ab55521d7e037"
+    },
+    {
+      "scenario": "edit",
+      "sample": 6,
+      "elapsedMs": 723.892,
+      "pngSha256": "c1966bee099e3d7457253e35927123b63a20671fa97132247eedf90785e1e8f6"
+    },
+    {
+      "scenario": "edit",
+      "sample": 7,
+      "elapsedMs": 773.315,
+      "pngSha256": "9f6341bafd1ed919cd483727e52764472b6a2c943dc2121fcd25537d43d58b1e"
+    },
+    {
+      "scenario": "edit",
+      "sample": 8,
+      "elapsedMs": 753.756,
+      "pngSha256": "ffeaf2bad8272d21bec10a01d9d6395b0280322223c41f289014a571b8afe17a"
+    },
+    {
+      "scenario": "edit",
+      "sample": 9,
+      "elapsedMs": 709.862,
+      "pngSha256": "a5b849626d0025a2622f1c2916d69d2b618d2bdbb9f5c04740bdfbe3c01470aa"
+    },
+    {
+      "scenario": "edit",
+      "sample": 10,
+      "elapsedMs": 677.769,
+      "pngSha256": "9f45d3f1cddfef5c000d0b76cf297c0494949e994ca8b839361cbf7eb6b0dfc3"
+    }
+  ],
+  "summary": {
+    "warm": {
+      "samples": 10,
+      "medianMs": 596.9,
+      "p95Ms": 750.31
+    },
+    "edit": {
+      "samples": 10,
+      "medianMs": 763.54,
+      "p95Ms": 847.58
+    }
+  },
+  "sourceRestored": true
+}

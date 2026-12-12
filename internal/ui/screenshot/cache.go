@@ -1,5 +1,4 @@
-// Package screenshot manages a disk-backed cache of device screenshots keyed by composable FQN.
-// Multiple instances of compose-preview share the same cache on disk.
+// Package screenshot stores preview images and publishes selection state to viewers.
 package screenshot
 
 import (
@@ -8,52 +7,86 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
-// SharedDir is the directory where screenshots are stored.
 var SharedDir = filepath.Join(os.TempDir(), "compose-preview")
 
-// Entry is a cached screenshot.
 type Entry struct {
 	PNGData    []byte
 	CapturedAt time.Time
 }
 
-// Age returns a human-readable age string.
 func (e *Entry) Age() string {
 	d := time.Since(e.CapturedAt)
-	switch {
-	case d < time.Minute:
+	if d < time.Minute {
 		return fmt.Sprintf("%ds ago", int(d.Seconds()))
-	case d < time.Hour:
+	}
+	if d < time.Hour {
 		return fmt.Sprintf("%dm ago", int(d.Minutes()))
-	default:
-		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dh ago", int(d.Hours()))
+}
+
+// ViewerDir isolates projects, build variants, and rendering backends. The
+// shared viewer protocol (state.json/current.png) remains unchanged.
+func ViewerDir(root, target, backend string) string {
+	abs, _ := filepath.Abs(root)
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = real
+	}
+	data, _ := json.Marshal([]string{abs, target, backend})
+	return filepath.Join(SharedDir, fmt.Sprintf("%x", sha256.Sum256(data)))
+}
+
+type Cache struct {
+	mu                         sync.RWMutex
+	dir, sharedDir, generation string
+}
+
+func NewCache(scope ...string) *Cache {
+	shared := SharedDir
+	if len(scope) == 3 {
+		shared = ViewerDir(scope[0], scope[1], scope[2])
+	}
+	// A new session must build before claiming freshness: external dependency and
+	// environment changes cannot be detected by a workspace-only fingerprint.
+	viewer := os.Getenv("COMPOSE_PREVIEW_SHARED_DIR")
+	if viewer == "" && os.Getenv("COMPOSE_PREVIEW_ELECTRON") == "1" {
+		viewer = SharedDir
+	}
+	if viewer == "" {
+		os.MkdirAll(shared, 0755)
+		viewer, _ = os.MkdirTemp(shared, "viewer-")
+		if viewer == "" {
+			viewer = shared
+		}
+	}
+	return &Cache{dir: filepath.Join(shared, "screenshots"), sharedDir: viewer, generation: fmt.Sprint(time.Now().UnixNano())}
+}
+func (c *Cache) SharedDir() string { return c.sharedDir }
+func (c *Cache) SetGeneration(generation string) {
+	c.mu.Lock()
+	previous := c.generation
+	c.generation = generation
+	c.mu.Unlock()
+	// Input generations are local to a session. Retire its old images rather than
+	// leaving a PNG for every edit on disk; other sessions have different keys.
+	if previous != generation {
+		_ = os.RemoveAll(c.generationDir(previous))
 	}
 }
-
-// Cache stores screenshots on disk keyed by FQN.
-type Cache struct {
-	dir string
+func (c *Cache) generationDir(generation string) string {
+	return filepath.Join(c.dir, fmt.Sprintf("%x", sha256.Sum256([]byte(generation))))
 }
-
-// NewCache creates a new disk-backed screenshot cache.
-func NewCache() *Cache {
-	dir := filepath.Join(SharedDir, "screenshots")
-	os.MkdirAll(dir, 0755)
-	return &Cache{dir: dir}
+func (c *Cache) path(key string) string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return filepath.Join(c.generationDir(c.generation), fmt.Sprintf("%x.png", sha256.Sum256([]byte(key))))
 }
-
-// fqnToFile converts a FQN to a safe filename.
-func fqnToFile(fqn string) string {
-	h := sha256.Sum256([]byte(fqn))
-	return fmt.Sprintf("%x.png", h[:8])
-}
-
-// Get returns the cached screenshot for the given FQN, or nil if not found.
-func (c *Cache) Get(fqn string) *Entry {
-	path := filepath.Join(c.dir, fqnToFile(fqn))
+func (c *Cache) Get(key string) *Entry {
+	path := c.path(key)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil
@@ -62,64 +95,60 @@ func (c *Cache) Get(fqn string) *Entry {
 	if err != nil {
 		return nil
 	}
-	return &Entry{
-		PNGData:    data,
-		CapturedAt: info.ModTime(),
-	}
+	return &Entry{PNGData: data, CapturedAt: info.ModTime()}
 }
 
-// Put stores a screenshot for the given FQN on disk and signals external viewers.
-func (c *Cache) Put(fqn string, pngData []byte) {
-	path := filepath.Join(c.dir, fqnToFile(fqn))
-	os.WriteFile(path, pngData, 0644)
-	writeShared(fqn, pngData)
-}
+// Put only stores an image. Selection publication is separate so background
+// renders can never change the preview currently displayed by the browser.
+func (c *Cache) Put(key string, data []byte) error { return atomicWrite(c.path(key), data) }
 
-// SignalSelection writes state.json to notify external viewers of the current selection.
-func (c *Cache) SignalSelection(fqn string) {
-	entry := c.Get(fqn)
-	hasScreenshot := entry != nil
-	age := ""
-	if hasScreenshot {
-		age = entry.Age()
-		writeShared(fqn, entry.PNGData)
+func (c *Cache) SignalSelection(key string, label ...string) {
+	fqn := key
+	if len(label) > 0 {
+		fqn = label[0]
 	}
-
-	state := map[string]interface{}{
-		"fqn":           fqn,
-		"hasScreenshot": hasScreenshot,
-		"age":           age,
-		"timestamp":     time.Now().UnixMilli(),
+	entry := c.Get(key)
+	state := map[string]any{"fqn": fqn, "hasScreenshot": entry != nil, "timestamp": time.Now().UnixNano()}
+	if entry != nil {
+		if err := atomicWrite(filepath.Join(c.sharedDir, "current.png"), entry.PNGData); err != nil {
+			c.SignalError(fqn, err.Error())
+			return
+		}
+		state["age"] = entry.Age()
+		state["capturedAt"] = entry.CapturedAt.Format("15:04:05")
 	}
-	os.MkdirAll(SharedDir, 0755)
-	data, _ := json.Marshal(state)
-	os.WriteFile(filepath.Join(SharedDir, "state.json"), data, 0644)
+	if entry == nil {
+		_ = os.Remove(filepath.Join(c.sharedDir, "current.png"))
+	}
+	c.publish(state)
 }
-
-// SignalCapturing writes state.json with capturing=true.
 func (c *Cache) SignalCapturing(fqn string) {
-	state := map[string]interface{}{
-		"fqn":           fqn,
-		"hasScreenshot": false,
-		"capturing":     true,
-		"timestamp":     time.Now().UnixMilli(),
-	}
-	os.MkdirAll(SharedDir, 0755)
-	data, _ := json.Marshal(state)
-	os.WriteFile(filepath.Join(SharedDir, "state.json"), data, 0644)
+	_ = os.Remove(filepath.Join(c.sharedDir, "current.png"))
+	c.publish(map[string]any{"fqn": fqn, "hasScreenshot": false, "capturing": true, "timestamp": time.Now().UnixNano()})
 }
-
-func writeShared(fqn string, pngData []byte) {
-	os.MkdirAll(SharedDir, 0755)
-	os.WriteFile(filepath.Join(SharedDir, "current.png"), pngData, 0644)
-	now := time.Now()
-	state := map[string]interface{}{
-		"fqn":           fqn,
-		"hasScreenshot": true,
-		"capturing":     false,
-		"capturedAt":    now.Format("15:04:05"),
-		"timestamp":     now.UnixMilli(),
-	}
+func (c *Cache) SignalError(fqn, message string) {
+	_ = os.Remove(filepath.Join(c.sharedDir, "current.png"))
+	c.publish(map[string]any{"fqn": fqn, "hasScreenshot": false, "error": message, "timestamp": time.Now().UnixNano()})
+}
+func (c *Cache) publish(state map[string]any) {
 	data, _ := json.Marshal(state)
-	os.WriteFile(filepath.Join(SharedDir, "state.json"), data, 0644)
+	_ = atomicWrite(filepath.Join(c.sharedDir, "state.json"), data)
+}
+func atomicWrite(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".preview-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err = f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }

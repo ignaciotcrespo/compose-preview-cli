@@ -31,7 +31,12 @@ func (m Model) View() string {
 	title := lipgloss.NewStyle().Bold(true).Foreground(selectedAccent).Render(" Compose Preview Browser")
 	projectInfo := statusBarStyle.Render(" — " + m.scanResult.ProjectName)
 	deviceInfo := ""
-	if len(m.devices) == 0 {
+	if m.host {
+		deviceInfo = statusBarStyle.Render(" · host · " + m.target)
+		if m.hostRenderer != nil {
+			deviceInfo += statusBarStyle.Render(" · " + m.hostRenderer.Status().Backend.String())
+		}
+	} else if len(m.devices) == 0 {
 		if m.emulatorBooting {
 			deviceInfo = statusBarStyle.Render(" · ") + lipgloss.NewStyle().Foreground(lipgloss.Color("220")).Render("booting emulator...")
 		} else {
@@ -101,7 +106,7 @@ func (m Model) View() string {
 		previewContent, previewAge := m.currentPreviewScreenshot(rightW, contentH)
 		screenshotTitle := "Preview"
 		if m.capturing {
-			screenshotTitle = "Preview (capturing...)"
+			screenshotTitle = "Preview (rendering...)"
 		} else if previewAge != "" {
 			screenshotTitle = fmt.Sprintf("Preview (%s)", previewAge)
 		}

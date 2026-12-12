@@ -1,20 +1,24 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/adb"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/gradle"
+	"github.com/ignaciotcrespo/compose-preview-cli/internal/renderer"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/scanner"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/server"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/ui"
@@ -33,6 +37,9 @@ func main() {
 
 	// Check for flags
 	webMode := false
+	deviceMode := false
+	rendererMode, sessionStdio := renderer.Auto, false
+	target := ""
 	listMode := false
 	clearCache := false
 	dismissDialog := false
@@ -44,7 +51,58 @@ func main() {
 	args := []string{}
 	for i := 1; i < len(os.Args); i++ {
 		arg := os.Args[i]
-		if arg == "--web" || arg == "-w" {
+		if arg == "--help" || arg == "-h" {
+			fmt.Println(`compose-preview [project-path] [options]
+
+Render Compose previews without a device, emulator, or IDE.
+Requires the official Android CLI with preview list/render support.
+
+  --target :app@freeDebug  Android build reference (default: detected module@debug)
+                          Use @debug for a standalone root library
+  --renderer auto|cli|session
+                          Auto prefers a compatible persistent session (default)
+                          cli uses the public Android CLI; session requires compatibility
+  --experimental-session  Alias for --renderer session
+  --session-stdio         Persistent JSONL frontend for automation (auto fallback)
+  --device                Use the legacy ADB backend instead
+  --web                   Open the TUI and HD preview in a browser
+  --port 9999             Web server port
+  --list                  List compiled previews as JSON (source scan in device mode)
+  --run NAME              Render a preview (launch on device with --device)
+  --screenshot NAME       Render and save PNG(s)
+  --output preview.png    Output file; multiple images use a sibling directory
+  --clear                 Clear cached previews
+  --delay 1               Capture delay in seconds (device mode only)
+  --dismiss-dialog        Dismiss compatibility dialog (device mode only)`)
+			return
+		} else if arg == "--experimental-session" {
+			rendererMode = renderer.Persistent
+		} else if arg == "--renderer" || strings.HasPrefix(arg, "--renderer=") {
+			value := strings.TrimPrefix(arg, "--renderer=")
+			if arg == "--renderer" {
+				if i+1 >= len(os.Args) {
+					fmt.Fprintln(os.Stderr, "Error: --renderer requires auto, cli, or session")
+					os.Exit(1)
+				}
+				i++
+				value = os.Args[i]
+			}
+			parsed, err := renderer.ParseMode(value)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "Error:", err)
+				os.Exit(1)
+			}
+			rendererMode = parsed
+		} else if arg == "--session-stdio" {
+			sessionStdio = true
+		} else if arg == "--device" {
+			deviceMode = true
+		} else if arg == "--target" && i+1 < len(os.Args) {
+			i++
+			target = os.Args[i]
+		} else if strings.HasPrefix(arg, "--target=") {
+			target = strings.TrimPrefix(arg, "--target=")
+		} else if arg == "--web" || arg == "-w" {
 			webMode = true
 		} else if arg == "--list" || arg == "-l" {
 			listMode = true
@@ -82,6 +140,19 @@ func main() {
 		}
 	}
 
+	if (rendererMode == renderer.Persistent || sessionStdio) && deviceMode {
+		fmt.Fprintln(os.Stderr, "Error: persistent sessions are device-free; omit --device")
+		os.Exit(1)
+	}
+	if sessionStdio && (webMode || listMode || runPreview != "" || screenshotPreview != "") {
+		fmt.Fprintln(os.Stderr, "Error: --session-stdio cannot be combined with web/list/one-shot modes")
+		os.Exit(1)
+	}
+	if rendererMode == renderer.Persistent && !sessionStdio && (runPreview != "" || screenshotPreview != "") {
+		fmt.Fprintln(os.Stderr, "Error: use --session-stdio for repeated renders, or --renderer cli for one-shot output")
+		os.Exit(1)
+	}
+
 	// Determine project root
 	dir := "."
 	if len(args) > 0 {
@@ -101,11 +172,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	if webMode {
-		runWebMode(root, webPort)
-		return
-	}
-
 	if clearCache {
 		dir := screenshot.SharedDir
 		if err := os.RemoveAll(dir); err != nil {
@@ -116,24 +182,60 @@ func main() {
 		return
 	}
 
-	if listMode {
-		runListMode(root)
-		return
-	}
-
-	if runPreview != "" {
-		runPreviewMode(root, runPreview)
-		return
-	}
-
-	if screenshotPreview != "" {
-		runScreenshotMode(root, screenshotPreview, screenshotOutput, screenshotDelay)
-		return
-	}
-
-	// Scan for previews
-	fmt.Fprintf(os.Stderr, "Scanning %s for @Preview composables...\n", root)
 	result := scanner.Scan(root)
+	if target == "" {
+		target = renderer.DefaultTarget(result)
+	}
+	if sessionStdio {
+		if err := runSessionStdio(root, target, rendererMode); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if webMode {
+		runWebMode(root, webPort, target, deviceMode, rendererMode)
+		return
+	}
+	// One-shot rendering can resolve an explicit FQN or an exact source match
+	// without building a complete preview catalog first. The renderer still
+	// compiles and validates it; ambiguous/custom declarations use discovery.
+	if !deviceMode && !listMode && (runPreview != "" || screenshotPreview != "") {
+		query := runPreview
+		if screenshotPreview != "" {
+			query = screenshotPreview
+		}
+		if err := runHostMode(root, target, query, screenshotOutput, result); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if !deviceMode {
+		fmt.Fprintln(os.Stderr, "Discovering compiled Compose previews (Android CLI)...")
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer cancel()
+		var err error
+		result, err = (renderer.Android{Root: root, Target: target}).Discover(ctx, result)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
+		}
+	}
+	if listMode {
+		runListResult(result, root)
+		return
+	}
+	if deviceMode {
+		if runPreview != "" {
+			runPreviewMode(root, runPreview)
+			return
+		}
+		if screenshotPreview != "" {
+			runScreenshotMode(root, screenshotPreview, screenshotOutput, screenshotDelay)
+			return
+		}
+	}
 	fmt.Fprintf(os.Stderr, "Found %d previews across %d modules\n", len(result.AllPreviews), len(result.Modules))
 
 	if len(result.AllPreviews) == 0 {
@@ -152,17 +254,26 @@ func main() {
 
 	// Launch TUI
 	model := ui.NewModel(result, root, ui.Options{
+		RendererMode:    rendererMode,
+		Device:          deviceMode,
+		Target:          target,
 		DismissDialog:   dismissDialog,
 		ScreenshotDelay: time.Duration(screenshotDelay) * time.Second,
 	})
 	p := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus())
-	if _, err := p.Run(); err != nil {
+	final, err := p.Run()
+	if finalModel, ok := final.(ui.Model); ok {
+		finalModel.Close()
+	} else {
+		model.Close()
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func runWebMode(root string, port int) {
+func runWebMode(root string, port int, target string, device bool, mode renderer.Mode) {
 	// In web mode, start the server and open the browser.
 	// The server spawns the TUI in a PTY internally.
 	goBinary, err := os.Executable()
@@ -171,7 +282,18 @@ func runWebMode(root string, port int) {
 		os.Exit(1)
 	}
 
-	srv := server.New(port, goBinary, root)
+	backend := renderer.CacheBackend(mode)
+	childArgs := []string{"--target", target, "--renderer", mode.String()}
+	pollInterval := 200 * time.Millisecond
+	if mode != renderer.CLI && !device {
+		pollInterval = 50 * time.Millisecond
+	}
+	if device {
+		backend = "adb"
+		childArgs = append(childArgs, "--device")
+	}
+	srv := server.New(port, goBinary, root, server.Options{SharedDir: screenshot.NewCache(root, target, backend).SharedDir(), Args: childArgs, PollInterval: pollInterval})
+	defer srv.Stop()
 	actualPort, err := srv.Start()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error starting server: %v\n", err)
@@ -193,11 +315,12 @@ func runWebMode(root string, port int) {
 
 	// Keep running until Ctrl+C
 	fmt.Fprintf(os.Stderr, "Press Ctrl+C to stop\n")
-	select {}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	<-ctx.Done()
 }
 
-func runListMode(root string) {
-	result := scanner.Scan(root)
+func runListResult(result scanner.ScanResult, root string) {
 
 	type previewEntry struct {
 		Module   string `json:"module"`

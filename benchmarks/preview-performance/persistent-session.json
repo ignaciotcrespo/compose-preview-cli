@@ -1,0 +1,400 @@
+{
+  "project": "/path/to/sample-library",
+  "target": "@debug",
+  "fqn": "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+  "binary": "/private/tmp/compose-preview-session-test",
+  "startedAt": "2026-12-11T23:17:01-0300",
+  "originalSourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+  "artifacts": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-persistent-benchmark-63z_c276",
+  "complete": true,
+  "samples": [
+    {
+      "scenario": "startup",
+      "sample": 0,
+      "wallMs": 7503.426,
+      "timings": {
+        "buildMs": 2292.982667,
+        "renderMs": 3550.173,
+        "totalMs": 7030.397833
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "warm",
+      "sample": 1,
+      "wallMs": 612.365,
+      "timings": {
+        "buildMs": 232.523375,
+        "renderMs": 372.693667,
+        "totalMs": 611.171583
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "warm",
+      "sample": 2,
+      "wallMs": 543.121,
+      "timings": {
+        "buildMs": 219.073834,
+        "renderMs": 317.400083,
+        "totalMs": 541.904542
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "warm",
+      "sample": 3,
+      "wallMs": 526.815,
+      "timings": {
+        "buildMs": 204.267667,
+        "renderMs": 315.528792,
+        "totalMs": 525.703125
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "warm",
+      "sample": 4,
+      "wallMs": 596.106,
+      "timings": {
+        "buildMs": 218.571875,
+        "renderMs": 370.4535,
+        "totalMs": 594.96725
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "warm",
+      "sample": 5,
+      "wallMs": 588.653,
+      "timings": {
+        "buildMs": 225.412333,
+        "renderMs": 355.682583,
+        "totalMs": 587.500958
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "warm",
+      "sample": 6,
+      "wallMs": 656.561,
+      "timings": {
+        "buildMs": 303.068917,
+        "renderMs": 345.249667,
+        "totalMs": 655.285666
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "warm",
+      "sample": 7,
+      "wallMs": 626.464,
+      "timings": {
+        "buildMs": 289.230459,
+        "renderMs": 329.940125,
+        "totalMs": 625.168625
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "warm",
+      "sample": 8,
+      "wallMs": 651.711,
+      "timings": {
+        "buildMs": 223.74675,
+        "renderMs": 418.984667,
+        "totalMs": 649.086333
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "warm",
+      "sample": 9,
+      "wallMs": 700.848,
+      "timings": {
+        "buildMs": 333.118584,
+        "renderMs": 358.13375,
+        "totalMs": 699.237583
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "warm",
+      "sample": 10,
+      "wallMs": 575.131,
+      "timings": {
+        "buildMs": 240.046125,
+        "renderMs": 326.012209,
+        "totalMs": 573.548542
+      },
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "fingerprint": "f6426ea0ebf24c62a02318c5ce74f2fc5a146cfab661a71e93bdfb49516d5e3d",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "edit",
+      "sample": 1,
+      "wallMs": 919.566,
+      "timings": {
+        "buildMs": 578.287041,
+        "renderMs": 333.191125,
+        "totalMs": 917.924541
+      },
+      "pngSha256": "fc835a25026150b96159c0377991d1beb09de42287340112be26cf5f3bd292af",
+      "sourceSha256": "6f8099e1659d13e377202da6ae69eeb9b522595bb369c9091452158b812b0c47",
+      "fingerprint": "379c5c42e347445bbbe6b83d1b30a943d8f4dd542451cdbd9463cf55d4b1c655",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "edit",
+      "sample": 2,
+      "wallMs": 859.721,
+      "timings": {
+        "buildMs": 457.700041,
+        "renderMs": 388.677167,
+        "totalMs": 858.236458
+      },
+      "pngSha256": "69a41d54fbfe848d6803621bfefb49937acfc9eb8f35102ce04e98b34006e3a0",
+      "sourceSha256": "bd09d3120aa26f4627081a082909a964866f5b7e513a826aeecaf3076ff139e1",
+      "fingerprint": "3c4fb4243c3944269aab822224a603ab82a38ec27496d76ead80687880b60689",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "edit",
+      "sample": 3,
+      "wallMs": 867.837,
+      "timings": {
+        "buildMs": 476.995541,
+        "renderMs": 383.581917,
+        "totalMs": 866.480708
+      },
+      "pngSha256": "3130a2569719cdb80f62ed65542b7e674172c73c159ab66ac4c39443055f3ff0",
+      "sourceSha256": "50fa6fe7efaa8084bbabfe75189b11cc0975cc116e14951be8b47c84fcf80ff5",
+      "fingerprint": "39cd57c0c12b3cdaccde051ec07af94c22d650518ab273e44caefecce522f163",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "edit",
+      "sample": 4,
+      "wallMs": 824.296,
+      "timings": {
+        "buildMs": 407.826084,
+        "renderMs": 408.272375,
+        "totalMs": 822.872084
+      },
+      "pngSha256": "cf454dbae8dedf9a1de205e7ea439907770b3a3233a270a1fec4a0ddfdc75353",
+      "sourceSha256": "4c4da7d1eb96315f0acab7db4b8c17fbf8ac31e91628b3fca6b4e519c35b1564",
+      "fingerprint": "82c973bbf873e3403bc52680a7c69fa4124b7d555152e601992d25eb77fee5a9",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "edit",
+      "sample": 5,
+      "wallMs": 704.859,
+      "timings": {
+        "buildMs": 358.107417,
+        "renderMs": 339.076083,
+        "totalMs": 703.405833
+      },
+      "pngSha256": "fade3e927e03f0f97a1d57df31e0af8002461a73eed011e98e3d951a15c6df2d",
+      "sourceSha256": "75df57d39eadf3f21b5d417aa4932fa81db24a467d451e109e94cb8529dfc21c",
+      "fingerprint": "3abda719c82398b9bc606231017e879952dc2d677d232ea6777df4f500da0031",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "edit",
+      "sample": 6,
+      "wallMs": 719.461,
+      "timings": {
+        "buildMs": 375.0885,
+        "renderMs": 335.674417,
+        "totalMs": 717.829417
+      },
+      "pngSha256": "fbd2f26a7fce33a1ae919224da7917aaa9670549ceaedd52e86cb2dab087802c",
+      "sourceSha256": "943c33354320d40bcb76ecc3d109415b69b904138c18acd07bb31801a2ac37ea",
+      "fingerprint": "1d00646bf8d174052805858e47977a1d3f4493faa27097a081c4912ee7fa8047",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "edit",
+      "sample": 7,
+      "wallMs": 711.432,
+      "timings": {
+        "buildMs": 358.5065,
+        "renderMs": 345.611208,
+        "totalMs": 709.965834
+      },
+      "pngSha256": "8d230db8d612b582b7e307a4a0beb0c12d5f09acce69d57a4051676199789a59",
+      "sourceSha256": "f6528c133042a7cb338de4d4af73c5003f5524e42673ada945005a201718013a",
+      "fingerprint": "e1a1c358cc6f626cdaee303a1c755e6f75fd61a5373e471bd10c3e782dccbf67",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "edit",
+      "sample": 8,
+      "wallMs": 825.829,
+      "timings": {
+        "buildMs": 394.971292,
+        "renderMs": 421.848791,
+        "totalMs": 824.212041
+      },
+      "pngSha256": "67628202d2d1e18015e01cf08f74762390da8597c1d1aaace9390f142a843afa",
+      "sourceSha256": "4f443b40b4e4d8446eadc82e65b7a60c1b06a46f37d3069212a2ba8e79f005a8",
+      "fingerprint": "c21ee4872a27b9fcccb20d2720714d86d0f5f80181c293dd1455327e956cb4e4",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "edit",
+      "sample": 9,
+      "wallMs": 755.479,
+      "timings": {
+        "buildMs": 368.914,
+        "renderMs": 375.466375,
+        "totalMs": 753.675583
+      },
+      "pngSha256": "99eead7e89c90e91ccdcae922ce231d1c90a7f5e45dd10e27455d48cede2c007",
+      "sourceSha256": "023dd20e93c4d152a3834db33a6cc3be729bd84b2edb0968cc7d2b9a664d529c",
+      "fingerprint": "d6b0164f81b31e7f5f7e23c7daec158f0da22c544b5423a1f26a4b2bbc7a3991",
+      "rendererPid": 96463
+    },
+    {
+      "scenario": "edit",
+      "sample": 10,
+      "wallMs": 817.997,
+      "timings": {
+        "buildMs": 416.814666,
+        "renderMs": 393.21,
+        "totalMs": 816.099834
+      },
+      "pngSha256": "87f7e754414ae6042fe774529ded7eeae5fe72b58bd01ca87b94abb70777ae96",
+      "sourceSha256": "29cc05661bd7b8d4e0e43d6959bbc1aa36b1d3ddb4c914767ef6f7256c4786e7",
+      "fingerprint": "093e7661dd8bf498ae0f0d1d4c6db3d71d7388c0375405cc44c9a7df2e4509ef",
+      "rendererPid": 96463
+    }
+  ],
+  "checks": [
+    {
+      "name": "edit 1 changes pixels",
+      "passed": true
+    },
+    {
+      "name": "edit 2 changes pixels",
+      "passed": true
+    },
+    {
+      "name": "edit 3 changes pixels",
+      "passed": true
+    },
+    {
+      "name": "edit 4 changes pixels",
+      "passed": true
+    },
+    {
+      "name": "edit 5 changes pixels",
+      "passed": true
+    },
+    {
+      "name": "edit 6 changes pixels",
+      "passed": true
+    },
+    {
+      "name": "edit 7 changes pixels",
+      "passed": true
+    },
+    {
+      "name": "edit 8 changes pixels",
+      "passed": true
+    },
+    {
+      "name": "edit 9 changes pixels",
+      "passed": true
+    },
+    {
+      "name": "edit 10 changes pixels",
+      "passed": true
+    },
+    {
+      "name": "preserved-metadata edit has equal size",
+      "passed": true
+    },
+    {
+      "name": "same-size same-mtime edit changes pixels",
+      "passed": true
+    },
+    {
+      "name": "compile error returns no images",
+      "passed": true
+    },
+    {
+      "name": "compile error includes diagnostics",
+      "passed": true
+    },
+    {
+      "name": "same session recovers after compile error",
+      "passed": true
+    },
+    {
+      "name": "mid-render edit is rejected",
+      "passed": true
+    },
+    {
+      "name": "latest generation renders after rapid edits",
+      "passed": true
+    },
+    {
+      "name": "Android resource edit changes pixels",
+      "passed": true
+    }
+  ],
+  "summary": {
+    "startup": {
+      "samples": 1,
+      "medianMs": 7503.426,
+      "p95Ms": 7503.426
+    },
+    "warm": {
+      "samples": 10,
+      "medianMs": 604.236,
+      "p95Ms": 700.848
+    },
+    "edit": {
+      "samples": 10,
+      "medianMs": 821.147,
+      "p95Ms": 919.566
+    }
+  },
+  "sourceRestored": true,
+  "resourceRestored": true,
+  "rendererProcessesStopped": true
+}

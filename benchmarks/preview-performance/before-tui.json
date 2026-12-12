@@ -1,0 +1,82 @@
+{
+  "project": "/path/to/sample-library",
+  "preview": "PasswordTextFieldEmptyDarkPreview",
+  "binary": "/private/tmp/compose-preview-benchmark-before",
+  "endpoint": "published current.png + hasScreenshot state (10ms observer); includes watch/debounce for edits",
+  "artifacts": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-tui-benchmark-dsjj3yfu",
+  "samples": [
+    {
+      "scenario": "warm",
+      "sample": 1,
+      "elapsedMs": 2064.834,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 2,
+      "elapsedMs": 2043.786,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 3,
+      "elapsedMs": 1979.913,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 4,
+      "elapsedMs": 2114.337,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "warm",
+      "sample": 5,
+      "elapsedMs": 2053.357,
+      "pngSha256": "a8dc269a46b9b0ff91ce711751c72732fb71857b114e5007b05965d6b3009451"
+    },
+    {
+      "scenario": "edit",
+      "sample": 1,
+      "elapsedMs": 2981.052,
+      "pngSha256": "ef34fdea7697d5aee6d6e5aea252827e3291f8af7e89994df03818d4b0c887fa"
+    },
+    {
+      "scenario": "edit",
+      "sample": 2,
+      "elapsedMs": 3002.196,
+      "pngSha256": "80b72e702a8bf1d85b6ab21dcb7091c5a27df0803da668da55ad2d913db97705"
+    },
+    {
+      "scenario": "edit",
+      "sample": 3,
+      "elapsedMs": 2929.993,
+      "pngSha256": "92cd4833f4d254865c79652254c8e213653560dbbd2f27bc784a5d05e66b1761"
+    },
+    {
+      "scenario": "edit",
+      "sample": 4,
+      "elapsedMs": 3105.583,
+      "pngSha256": "eed0f2cbcb6dc8a346476c1d0fabe45d3bc71b337818f2e60a91783d04b76136"
+    },
+    {
+      "scenario": "edit",
+      "sample": 5,
+      "elapsedMs": 2988.049,
+      "pngSha256": "4f6af7a817763b32d7f284ddae32e439f891a479d34e6f44783ab55521d7e037"
+    }
+  ],
+  "summary": {
+    "warm": {
+      "samples": 5,
+      "medianMs": 2053.36,
+      "p95Ms": 2114.34
+    },
+    "edit": {
+      "samples": 5,
+      "medianMs": 2988.05,
+      "p95Ms": 3105.58
+    }
+  },
+  "sourceRestored": true
+}

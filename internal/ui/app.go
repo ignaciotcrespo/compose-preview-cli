@@ -1,13 +1,14 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"strings"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -16,9 +17,10 @@ import (
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/adb"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/controller"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/gradle"
+	"github.com/ignaciotcrespo/compose-preview-cli/internal/renderer"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/scanner"
-	"github.com/ignaciotcrespo/compose-preview-cli/internal/types"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/server"
+	"github.com/ignaciotcrespo/compose-preview-cli/internal/types"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/ui/imgrender"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/ui/panel"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/ui/prompt"
@@ -87,6 +89,21 @@ func init() {
 
 // Model is the main TUI model.
 type Model struct {
+	rendererMode      renderer.Mode
+	hostRenderer      *renderer.Host
+	hostContext       context.Context
+	hostCancel        context.CancelFunc
+	host              bool
+	target            string
+	android           renderer.Android
+	renderQueue       *renderer.Queue
+	hostRequest       uint64
+	sourceFingerprint string
+	session           string
+	hostRendered      bool
+	discovering       bool
+	watchPaused       bool
+
 	state controller.State
 
 	width  int
@@ -96,29 +113,29 @@ type Model struct {
 	scanResult  scanner.ScanResult
 	modules     []scanner.Module
 	projectRoot string
-	appId       string // applicationId from the app module (for ADB launch)
+	appId       string         // applicationId from the app module (for ADB launch)
 	webServer   *server.Server // nil until started by 'w'
 
 	// Device / Emulator
-	deviceStatus   string
-	devices        []adb.Device
-	avds           []adb.AVD  // available emulator AVDs
-	showDevicePicker bool     // modal is visible
-	devicePickerSel  int      // cursor in the picker
+	deviceStatus      string
+	devices           []adb.Device
+	avds              []adb.AVD          // available emulator AVDs
+	showDevicePicker  bool               // modal is visible
+	devicePickerSel   int                // cursor in the picker
 	devicePickerItems []devicePickerItem // combined list of devices + AVDs
-	emulatorBooting  bool
-	emulatorFastMode bool // headless + Quick Boot
-	showKillPicker     bool                // kill emulator modal
-	killPickerSel      int                 // cursor in the kill picker
-	killPickerItems    []adb.RunningEmulator // running emulators
+	emulatorBooting   bool
+	emulatorFastMode  bool                  // headless + Quick Boot
+	showKillPicker    bool                  // kill emulator modal
+	killPickerSel     int                   // cursor in the kill picker
+	killPickerItems   []adb.RunningEmulator // running emulators
 
 	// Build status
-	statusMsg     string
-	errorMsg      string
-	building      bool
-	needsBuild    bool
-	buildWarning  string   // e.g. "sources changed since last build"
-	appModulePath string   // path to the app module (for APK staleness check)
+	statusMsg         string
+	errorMsg          string
+	building          bool
+	needsBuild        bool
+	buildWarning      string   // e.g. "sources changed since last build"
+	appModulePath     string   // path to the app module (for APK staleness check)
 	installTasks      []string // cached install tasks (e.g. installDevDebug, installAcceptDebug)
 	lastBuildTask     string   // remember last selected task
 	showInstallPicker bool     // modal is visible
@@ -126,12 +143,12 @@ type Model struct {
 
 	// Screenshot cache and rendered preview
 	screenshotCache *screenshot.Cache
-	renderedPreview string // current rendered half-block image
+	renderedPreview string            // current rendered half-block image
 	previewErrors   map[string]string // FQN → crash error message
-	previewFQN      string // FQN of the currently rendered preview
-	capturing       bool   // screenshot capture in progress
-	dismissDialog   bool   // send key events to dismiss compatibility dialog
-	screenshotDelay time.Duration // wait time before capturing screenshot
+	previewFQN      string            // FQN of the currently rendered preview
+	capturing       bool              // screenshot capture in progress
+	dismissDialog   bool              // send key events to dismiss compatibility dialog
+	screenshotDelay time.Duration     // wait time before capturing screenshot
 
 	// Search bar (always visible at top)
 	searchInput  textinput.Model
@@ -149,12 +166,24 @@ type Model struct {
 
 // Options configures optional TUI behavior.
 type Options struct {
+	RendererMode renderer.Mode // auto (zero value), public CLI, or required session
+	Device       bool          // explicitly use the legacy ADB backend
+	Target       string        // Android CLI build reference, e.g. :app@freeDebug
+
 	DismissDialog   bool          // send key events to dismiss compatibility dialog after launch
 	ScreenshotDelay time.Duration // wait time before capturing screenshot (default 3s)
 }
 
 // NewModel creates the initial model from scan results.
 func NewModel(result scanner.ScanResult, projectRoot string, opts ...Options) Model {
+	var opt Options
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
+	if opt.Target == "" {
+		opt.Target = renderer.DefaultTarget(result)
+	}
+
 	// Filter out modules with no previews for display, but keep all
 	var modulesWithPreviews []scanner.Module
 	for _, m := range result.Modules {
@@ -172,7 +201,7 @@ func NewModel(result scanner.ScanResult, projectRoot string, opts ...Options) Mo
 	var devices []adb.Device
 	var avds []adb.AVD
 	showPicker := false
-	if adb.IsADBAvailable() {
+	if opt.Device && adb.IsADBAvailable() {
 		if d, err := adb.DetectDevices(); err == nil && len(d) > 0 {
 			devices = d
 			if d[0].Model != "" {
@@ -197,7 +226,10 @@ func NewModel(result scanner.ScanResult, projectRoot string, opts ...Options) Mo
 	appId, appModulePath := findAppApplicationId(result.Modules, projectRoot)
 
 	// Check if sources are newer than the APK
-	needsBuild, buildWarning := gradle.NeedsBuild(appModulePath, projectRoot)
+	needsBuild, buildWarning := false, ""
+	if opt.Device {
+		needsBuild, buildWarning = gradle.NeedsBuild(appModulePath, projectRoot)
+	}
 
 	// Search input
 	si := textinput.New()
@@ -205,15 +237,18 @@ func NewModel(result scanner.ScanResult, projectRoot string, opts ...Options) Mo
 	si.Placeholder = "type to filter previews..."
 	si.CharLimit = 100
 
-	var opt Options
-	if len(opts) > 0 {
-		opt = opts[0]
-	}
 	if opt.ScreenshotDelay == 0 {
 		opt.ScreenshotDelay = 1 * time.Second
 	}
 
+	cacheBackend := "adb"
+	if !opt.Device {
+		cacheBackend = renderer.CacheBackend(opt.RendererMode)
+	}
 	m := Model{
+		rendererMode:     opt.RendererMode,
+		host:             !opt.Device,
+		target:           opt.Target,
 		electronMode:     os.Getenv("COMPOSE_PREVIEW_ELECTRON") == "1",
 		state:            controller.NewState(),
 		scanResult:       result,
@@ -225,7 +260,7 @@ func NewModel(result scanner.ScanResult, projectRoot string, opts ...Options) Mo
 		deviceStatus:     deviceStatus,
 		needsBuild:       needsBuild,
 		buildWarning:     buildWarning,
-		screenshotCache:  screenshot.NewCache(),
+		screenshotCache:  screenshot.NewCache(projectRoot, opt.Target, cacheBackend),
 		previewErrors:    make(map[string]string),
 		dismissDialog:    opt.DismissDialog,
 		screenshotDelay:  opt.ScreenshotDelay,
@@ -234,6 +269,9 @@ func NewModel(result scanner.ScanResult, projectRoot string, opts ...Options) Mo
 		showDevicePicker: showPicker,
 		emulatorFastMode: true,
 		panelRegions:     make(map[types.PanelID]panel.Region),
+	}
+	if m.host {
+		m.initHost()
 	}
 	if showPicker {
 		m.devicePickerItems = m.buildPickerItems()
@@ -247,10 +285,30 @@ type scanCompleteMsg struct {
 }
 
 func (m Model) Init() tea.Cmd {
+	m.publishSelection()
+	if m.host {
+		return m.watchInputs()
+	}
 	return nil
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.selectionKey()
+	next, cmd := m.update(msg)
+	model := next.(Model)
+	if before != model.selectionKey() {
+		model.publishSelection()
+	}
+	return model, cmd
+}
+
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.host {
+		if handled, cmd := m.updateHost(msg); handled {
+			return m, cmd
+		}
+	}
+
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -309,7 +367,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.previewErrors[msg.fqn] = msg.err.Error()
 		} else {
 			delete(m.previewErrors, msg.fqn)
-			m.screenshotCache.Put(msg.fqn, msg.pngData)
+			if p, ok := m.selectedPreview(); ok && p.FQN == msg.fqn {
+				m.screenshotCache.Put(p.CacheKey(), msg.pngData)
+				m.publishSelection()
+			}
 			m.previewFQN = msg.fqn
 			// Render will pick it up from the cache
 		}
@@ -541,6 +602,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// "d" opens device/emulator picker
 		if key == "d" {
+			if m.host {
+				m.statusMsg = "Host rendering needs no device; restart with --device for ADB"
+				return m, nil
+			}
 			m.avds = adb.ListAVDs() // refresh AVD list
 			if newDevices, err := adb.DetectDevices(); err == nil {
 				m.devices = newDevices
@@ -553,6 +618,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// "x" opens kill emulator picker
 		if key == "x" {
+			if m.host {
+				m.statusMsg = "Host rendering needs no emulator"
+				return m, nil
+			}
 			emulators, err := adb.ListRunningEmulators()
 			if err != nil || len(emulators) == 0 {
 				m.errorMsg = "No running emulators found"
@@ -569,7 +638,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.webServer == nil {
 				// Start server
 				goBinary, _ := os.Executable()
-				m.webServer = server.New(9999, goBinary, m.projectRoot)
+				pollInterval := 200 * time.Millisecond
+				if m.rendererMode != renderer.CLI {
+					pollInterval = 50 * time.Millisecond
+				}
+				m.webServer = server.New(9999, goBinary, m.projectRoot, server.Options{SharedDir: m.screenshotCache.SharedDir(), ViewerOnly: true, PollInterval: pollInterval})
 				port, err := m.webServer.Start()
 				if err != nil {
 					m.errorMsg = fmt.Sprintf("Server error: %v", err)
@@ -628,11 +701,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		kr := controller.HandleKey(key, m.state, keyCtx)
 		m.state = kr.State
 
-		// Signal selection change to external viewers
-		if previews := m.filteredPreviews(); len(previews) > 0 && m.state.PreviewSel < len(previews) {
-			m.screenshotCache.SignalSelection(previews[m.state.PreviewSel].FQN)
-		}
-
 		if kr.Quit {
 			return m, tea.Quit
 		}
@@ -684,6 +752,9 @@ func (m *Model) handlePromptResult(result *prompt.Result) tea.Cmd {
 }
 
 func (m *Model) launchPreview() tea.Cmd {
+	if m.host {
+		return m.startHostRender()
+	}
 	previews := m.filteredPreviews()
 	if m.state.PreviewSel >= len(previews) {
 		m.errorMsg = "No preview selected"
@@ -712,7 +783,7 @@ func (m *Model) launchPreview() tea.Cmd {
 	baseAppId := m.appId
 
 	return func() tea.Msg {
-		// Find all installed variants of this app (e.g. com.example.sample.dev, com.example.sample.qa)
+		// Find all installed variants of this app (e.g. com.example.dev, com.example.qa)
 		packages := adb.FindInstalledPackage(serial, baseAppId)
 		if len(packages) == 0 {
 			return adbLaunchMsg{
@@ -763,6 +834,9 @@ func findAppApplicationId(modules []scanner.Module, projectRoot string) (string,
 }
 
 func (m *Model) startBuild() tea.Cmd {
+	if m.host {
+		return m.startHostRender()
+	}
 	if m.building {
 		m.statusMsg = "Build already in progress..."
 		return nil
@@ -939,15 +1013,14 @@ func (m *Model) openScreenshotExternal() {
 	if m.state.PreviewSel >= len(previews) {
 		return
 	}
-	fqn := previews[m.state.PreviewSel].FQN
-	entry := m.screenshotCache.Get(fqn)
+	entry := m.screenshotCache.Get(previews[m.state.PreviewSel].CacheKey())
 	if entry == nil {
 		m.errorMsg = "No screenshot cached — press 's' first"
 		return
 	}
 
 	// Write to temp file
-	tmpDir := filepath.Join(os.TempDir(), "compose-preview")
+	tmpDir := m.screenshotCache.SharedDir()
 	os.MkdirAll(tmpDir, 0755)
 	tmpFile := filepath.Join(tmpDir, "preview.png")
 	if err := os.WriteFile(tmpFile, entry.PNGData, 0644); err != nil {
@@ -973,19 +1046,31 @@ func (m *Model) openScreenshotExternal() {
 // fullscreen using the terminal's native graphics protocol.
 // Supports navigating between previews with up/down arrow keys.
 func (m *Model) fullscreenPreview() tea.Cmd {
+	if m.host && m.capturing {
+		m.statusMsg = "Wait for the current render before entering fullscreen"
+		return nil
+	}
 	previews := m.filteredPreviews()
 	if len(previews) == 0 {
 		return nil
 	}
-	return tea.Exec(&fullscreenImgCmd{
-		previews:  previews,
-		sel:       m.state.PreviewSel,
-		cache:     m.screenshotCache,
-		serial:    m.deviceSerial(),
-		appId:     m.appId,
-		delay:     m.screenshotDelay,
-	}, func(err error) tea.Msg {
-		return fullscreenDoneMsg{}
+	if m.host && m.discovering {
+		m.statusMsg = "Wait for preview discovery before entering fullscreen"
+		return nil
+	}
+	m.watchPaused = m.host
+	command := &fullscreenImgCmd{
+		previews: append([]scanner.PreviewFunc(nil), previews...), sel: m.state.PreviewSel,
+		cache: m.screenshotCache, serial: m.deviceSerial(), appId: m.appId,
+		delay: m.screenshotDelay, hostQueue: m.renderQueue,
+		generation: m.session + m.sourceFingerprint, root: m.projectRoot, session: m.session,
+	}
+	return tea.Exec(command, func(err error) tea.Msg {
+		key := ""
+		if command.sel >= 0 && command.sel < len(command.previews) {
+			key = command.previews[command.sel].CacheKey()
+		}
+		return fullscreenDoneMsg{outputs: command.outputs, selection: key, err: err}
 	})
 }
 
@@ -998,11 +1083,20 @@ func (m *Model) deviceSerial() string {
 }
 
 // fullscreenDoneMsg is sent when the fullscreen preview is dismissed.
-type fullscreenDoneMsg struct{}
+type fullscreenDoneMsg struct {
+	outputs   []renderer.Output
+	selection string
+	err       error
+}
 
 // fullscreenImgCmd implements tea.ExecCommand to display an image fullscreen
 // with interactive navigation between previews.
 type fullscreenImgCmd struct {
+	root, session string
+	outputs       []renderer.Output
+	hostQueue     *renderer.Queue
+	generation    string
+
 	previews []scanner.PreviewFunc
 	sel      int
 	cache    *screenshot.Cache
@@ -1015,8 +1109,8 @@ type fullscreenImgCmd struct {
 }
 
 func (c *fullscreenImgCmd) SetStdin(r io.Reader)  { c.stdin = r }
-func (c *fullscreenImgCmd) SetStdout(w io.Writer)  { c.stdout = w }
-func (c *fullscreenImgCmd) SetStderr(w io.Writer)  { c.stderr = w }
+func (c *fullscreenImgCmd) SetStdout(w io.Writer) { c.stdout = w }
+func (c *fullscreenImgCmd) SetStderr(w io.Writer) { c.stderr = w }
 
 func (c *fullscreenImgCmd) Run() error {
 	f, ok := c.stdin.(*os.File)
@@ -1033,6 +1127,7 @@ func (c *fullscreenImgCmd) Run() error {
 	sel := c.sel
 
 	for {
+		c.sel = sel
 		c.renderFullscreen(proto, sel)
 
 		// Read key input
@@ -1066,11 +1161,48 @@ func (c *fullscreenImgCmd) renderFullscreen(proto imgrender.Protocol, sel int) {
 	fmt.Fprintln(c.stdout, title)
 	fmt.Fprintln(c.stdout)
 
+	if c.hostQueue != nil {
+		fingerprint, err := renderer.Fingerprint(c.root)
+		if err != nil {
+			fmt.Fprint(c.stdout, "  "+err.Error())
+			return
+		}
+		c.generation = c.session + fingerprint
+		c.cache.SetGeneration(c.generation)
+	}
 	// Check cache
-	entry := c.cache.Get(p.FQN)
+	entry := c.cache.Get(p.CacheKey())
 	if entry != nil {
 		rendered := proto.Render(entry.PNGData, w, h-3)
 		fmt.Fprint(c.stdout, rendered)
+		return
+	}
+
+	if c.hostQueue != nil {
+		fmt.Fprint(c.stdout, "  Rendering preview...")
+		result := <-c.hostQueue.Submit(renderer.Request{FQNs: []string{p.FQN}, Generation: c.generation})
+		if result.Err != nil {
+			fmt.Fprint(c.stdout, "\n  Render failed: "+result.Err.Error())
+			return
+		}
+		c.outputs = append(c.outputs, result.Output)
+		c.generation = c.session + result.Output.Fingerprint
+		c.cache.SetGeneration(c.generation)
+		// Returning to the main model reconciles every configuration/provider case.
+		for _, image := range result.Output.Images {
+			candidate := renderedPreview(p, image)
+			if p.PreviewID == "" || (p.PreviewID == image.PreviewID && p.Case == image.Case) {
+				if err := c.cache.Put(candidate.CacheKey(), image.PNG); err != nil {
+					fmt.Fprint(c.stdout, "\n  Cache failed: "+err.Error())
+					return
+				}
+				c.previews[sel] = candidate
+				c.cache.SignalSelection(candidate.CacheKey(), candidate.FQN)
+				fmt.Fprint(c.stdout, "\033[2J\033[H"+title+"\n\n"+proto.Render(image.PNG, w, h-3))
+				return
+			}
+		}
+		fmt.Fprint(c.stdout, "\n  Preview configuration no longer exists; return and refresh")
 		return
 	}
 
@@ -1096,7 +1228,8 @@ func (c *fullscreenImgCmd) renderFullscreen(proto imgrender.Protocol, sel int) {
 		return
 	}
 
-	c.cache.Put(p.FQN, data)
+	c.cache.Put(p.CacheKey(), data)
+	c.cache.SignalSelection(p.CacheKey(), p.FQN)
 
 	// Clear and redraw with the image
 	fmt.Fprint(c.stdout, "\033[2J\033[H")
@@ -1134,6 +1267,9 @@ func readKey(f *os.File) string {
 
 // captureScreenshot takes a screenshot of the current preview.
 func (m *Model) captureScreenshot() tea.Cmd {
+	if m.host {
+		return m.startHostRender()
+	}
 	previews := m.filteredPreviews()
 	if m.state.PreviewSel >= len(previews) || len(m.devices) == 0 {
 		return nil
@@ -1192,18 +1328,24 @@ func (m Model) currentPreviewScreenshot(width, height int) (string, string) {
 	fqn := previews[m.state.PreviewSel].FQN
 
 	if m.capturing && fqn == m.previewFQN {
+		if m.host {
+			return "  Rendering...", ""
+		}
 		return "  Capturing...", ""
 	}
 
 	// Show crash error in the preview panel if the preview failed
 	if errMsg, ok := m.previewErrors[fqn]; ok {
 		wrapped := wordWrap(errMsg, width-4)
-		return errorStyle.Render("  Preview crashed:\n\n" + wrapped), ""
+		return errorStyle.Render("  Preview failed:\n\n" + wrapped), ""
 	}
 
-	entry := m.screenshotCache.Get(fqn)
+	entry := m.screenshotCache.Get(previews[m.state.PreviewSel].CacheKey())
 	if entry == nil {
 		if m.capturing {
+			if m.host {
+				return "  Rendering...", ""
+			}
 			return "  Capturing...", ""
 		}
 		return "  No screenshot (s to capture)", ""
@@ -1280,6 +1422,9 @@ func (m *Model) pollForEmulator() tea.Cmd {
 
 // startRescan launches an async rescan of the project.
 func (m *Model) startRescan() tea.Cmd {
+	if m.host {
+		return m.discoverHost()
+	}
 	m.statusMsg = "Scanning..."
 	m.errorMsg = ""
 	root := m.projectRoot
@@ -1313,6 +1458,10 @@ func (m *Model) applyRescan(result scanner.ScanResult) {
 	previews := m.filteredPreviews()
 	if m.state.PreviewSel >= len(previews) {
 		m.state.PreviewSel = max(0, len(previews)-1)
+	}
+
+	if m.host {
+		return
 	}
 
 	// Refresh applicationId and build staleness

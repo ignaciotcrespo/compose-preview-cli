@@ -1,7 +1,11 @@
 package scanner
 
+import "encoding/json"
+
 // PreviewFunc represents a discovered @Preview composable function.
 type PreviewFunc struct {
+	PreviewID    string            // canonical renderer preview/configuration ID
+	Case         string            // renderer output filename (parameter-provider case)
 	Package      string            // e.g. "com.example.myapp.ui"
 	FunctionName string            // e.g. "MyButtonPreview"
 	FQN          string            // Package + "." + FunctionName
@@ -25,4 +29,17 @@ type ScanResult struct {
 	Modules     []Module
 	AllPreviews []PreviewFunc // flat list across all modules
 	ProjectName string
+}
+
+// CacheKey distinguishes annotations and parameter cases of the same method.
+func (p PreviewFunc) CacheKey() string {
+	if p.PreviewID != "" {
+		data, _ := json.Marshal([]string{p.FQN, p.PreviewID, p.Case})
+		return string(data)
+	}
+	data, _ := json.Marshal(struct {
+		FQN, PreviewID, Case, Name string
+		Params                     map[string]string
+	}{p.FQN, p.PreviewID, p.Case, p.PreviewName, p.Params})
+	return string(data)
 }

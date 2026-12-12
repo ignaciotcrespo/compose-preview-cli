@@ -1,0 +1,9 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/ignaciotcrespo/compose-preview-cli/internal/renderer
+cpu: Apple M4
+BenchmarkFingerprint-10    	    1186	   1024160 ns/op	  110014 B/op	     664 allocs/op
+BenchmarkFingerprint-10    	    1084	    985632 ns/op	  110010 B/op	     664 allocs/op
+BenchmarkFingerprint-10    	    1288	   1119993 ns/op	  110011 B/op	     664 allocs/op
+PASS
+ok  	github.com/ignaciotcrespo/compose-preview-cli/internal/renderer	4.470s

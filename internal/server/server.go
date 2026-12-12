@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,7 +19,12 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-var sharedDir = filepath.Join(os.TempDir(), "compose-preview")
+type Options struct {
+	SharedDir    string
+	Args         []string
+	ViewerOnly   bool // attach to an existing TUI instead of spawning a second one
+	PollInterval time.Duration
+}
 
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
@@ -26,19 +32,34 @@ var upgrader = websocket.Upgrader{
 
 // Server serves the full app (TUI + preview) in a browser.
 type Server struct {
-	port       int
-	goBinary   string
-	projectDir string
-	ptmx       *os.File
-	listener   net.Listener
-	sseClients map[chan string]bool
-	mu         sync.Mutex
-	lastJSON   string
+	options     Options
+	done        chan struct{}
+	stopOnce    sync.Once
+	process     *exec.Cmd
+	processDone chan struct{}
+	port        int
+	goBinary    string
+	projectDir  string
+	ptmx        *os.File
+	listener    net.Listener
+	sseClients  map[chan string]bool
+	mu          sync.Mutex
+	lastJSON    string
 }
 
 // New creates a server.
-func New(port int, goBinary, projectDir string) *Server {
+func New(port int, goBinary, projectDir string, options ...Options) *Server {
+	var opt Options
+	if len(options) > 0 {
+		opt = options[0]
+	}
+	if opt.SharedDir == "" {
+		opt.SharedDir = filepath.Join(os.TempDir(), "compose-preview")
+	}
+
 	return &Server{
+		options:    opt,
+		done:       make(chan struct{}),
 		port:       port,
 		goBinary:   goBinary,
 		projectDir: projectDir,
@@ -75,26 +96,52 @@ func (s *Server) Start() (int, error) {
 	return s.port, nil
 }
 
-// Stop shuts down the server and kills the PTY process.
+// Stop lets the TUI release its owned build/render session before closing its
+// terminal. A bounded fallback also handles children that ignore interruption.
 func (s *Server) Stop() {
-	if s.listener != nil {
-		s.listener.Close()
-		s.listener = nil
-	}
-	if s.ptmx != nil {
-		s.ptmx.Close()
-		s.ptmx = nil
-	}
+	s.stopOnce.Do(func() {
+		close(s.done)
+		s.mu.Lock()
+		listener, terminal, process, exited := s.listener, s.ptmx, s.process, s.processDone
+		s.mu.Unlock()
+		if listener != nil {
+			listener.Close()
+		}
+		if process != nil && process.Process != nil {
+			_ = process.Process.Signal(os.Interrupt)
+			timer := time.NewTimer(7 * time.Second)
+			select {
+			case <-exited:
+			case <-timer.C:
+				_ = process.Process.Kill()
+			}
+			timer.Stop()
+		}
+		if terminal != nil {
+			terminal.Close()
+		}
+	})
 }
 
 // startPTY starts the Go TUI in a PTY. Called on first WebSocket connection.
 func (s *Server) startPTY() (*os.File, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	select {
+	case <-s.done:
+		return nil, fmt.Errorf("server stopped")
+	default:
+	}
+	if s.options.ViewerOnly {
+		return nil, fmt.Errorf("viewer attached to existing TUI")
+	}
 	if s.ptmx != nil {
 		return s.ptmx, nil
 	}
 
-	cmd := exec.Command(s.goBinary, s.projectDir)
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "COMPOSE_PREVIEW_ELECTRON=1")
+	args := append([]string{s.projectDir}, s.options.Args...)
+	cmd := exec.Command(s.goBinary, args...)
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "COMPOSE_PREVIEW_ELECTRON=1", "COMPOSE_PREVIEW_SHARED_DIR="+s.options.SharedDir)
 
 	ptmx, err := pty.Start(cmd)
 	if err != nil {
@@ -102,11 +149,21 @@ func (s *Server) startPTY() (*os.File, error) {
 	}
 	pty.Setsize(ptmx, &pty.Winsize{Rows: 40, Cols: 120})
 	s.ptmx = ptmx
+	s.process = cmd
+	exited := make(chan struct{})
+	s.processDone = exited
 
 	// Clean up when process exits
 	go func() {
 		cmd.Wait()
-		s.ptmx = nil
+		close(exited)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.ptmx == ptmx {
+			s.ptmx.Close()
+			s.ptmx = nil
+			s.process = nil
+		}
 	}()
 
 	return ptmx, nil
@@ -164,10 +221,20 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 // SSE for screenshot updates
 
 func (s *Server) watchState() {
-	stateFile := filepath.Join(sharedDir, "state.json")
+	stateFile := filepath.Join(s.options.SharedDir, "state.json")
+	interval := s.options.PollInterval
+	if interval <= 0 {
+		interval = 200 * time.Millisecond
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
 	var lastMod time.Time
 	for {
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-s.done:
+			return
+		case <-ticker.C:
+		}
 		info, err := os.Stat(stateFile)
 		if err != nil {
 			continue
@@ -224,6 +291,8 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 		case msg := <-ch:
 			fmt.Fprintf(w, "data: %s\n\n", msg)
 			flusher.Flush()
+		case <-s.done:
+			return
 		case <-r.Context().Done():
 			return
 		}
@@ -231,7 +300,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleScreenshot(w http.ResponseWriter, r *http.Request) {
-	data, err := os.ReadFile(filepath.Join(sharedDir, "current.png"))
+	data, err := os.ReadFile(filepath.Join(s.options.SharedDir, "current.png"))
 	if err != nil {
 		http.Error(w, "No screenshot", http.StatusNotFound)
 		return
@@ -243,7 +312,12 @@ func (s *Server) handleScreenshot(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html")
-	io.WriteString(w, indexHTML)
+	html := indexHTML
+	if s.options.ViewerOnly {
+		html = strings.Replace(html, "<head>", "<head><style>#terminal-pane,#divider{display:none!important}#preview-pane{width:100%!important}</style>", 1)
+		html = strings.Replace(html, "const viewerOnly = false;", "const viewerOnly = true;", 1)
+	}
+	io.WriteString(w, html)
 }
 
 var indexHTML = `<!DOCTYPE html>
@@ -351,8 +425,8 @@ var indexHTML = `<!DOCTYPE html>
     <div id="preview-image-container">
       <div id="placeholder">
         Select a preview and press<br>
-        <strong>Enter</strong> to run &amp; capture<br>
-        or <strong>s</strong> to screenshot
+        <strong>Enter</strong> to render<br>
+        or <strong>s</strong> to render
       </div>
       <img id="preview-image" style="display:none">
     </div>
@@ -362,6 +436,8 @@ var indexHTML = `<!DOCTYPE html>
   <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
   <script>
     // --- Terminal ---
+ const viewerOnly = false;
+ if (!viewerOnly) {
     const term = new Terminal({
       fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Menlo, monospace',
       fontSize: 13,
@@ -393,11 +469,15 @@ var indexHTML = `<!DOCTYPE html>
       if (ws.readyState === WebSocket.OPEN) ws.send(msg);
     }
 
-    const ro = new ResizeObserver(() => sendResize());
+    document.getElementById('terminal-pane').addEventListener('click', () => term.focus());
+ term.focus();
+ window.addEventListener('resize',sendResize);
+ const ro = new ResizeObserver(() => sendResize());
     ro.observe(document.getElementById('terminal-container'));
     ws.onopen = () => sendResize();
 
-    // --- Preview ---
+    }
+ // --- Preview ---
     const img = document.getElementById('preview-image');
     const placeholder = document.getElementById('placeholder');
     const fqnEl = document.getElementById('preview-fqn');
@@ -411,8 +491,17 @@ var indexHTML = `<!DOCTYPE html>
         fqnEl.textContent = parts.slice(-2).join('.');
         fqnEl.title = data.fqn;
 
-        if (data.capturing) {
-          statusEl.textContent = 'capturing...';
+        if (data.error) {
+          img.style.display = 'none';
+          placeholder.style.display = 'block';
+          placeholder.textContent = data.error;
+          statusEl.textContent = 'render failed';
+          statusEl.className = 'status';
+        } else if (data.capturing) {
+          img.style.display = 'none';
+          placeholder.style.display = 'block';
+          placeholder.textContent = 'Rendering preview...';
+          statusEl.textContent = 'rendering...';
           statusEl.className = 'status capturing';
         } else if (data.hasScreenshot) {
           img.src = '/screenshot?t=' + data.timestamp;
@@ -426,7 +515,7 @@ var indexHTML = `<!DOCTYPE html>
         } else {
           img.style.display = 'none';
           placeholder.style.display = 'block';
-          placeholder.innerHTML = 'No screenshot cached<br>Press <strong>Enter</strong> to capture';
+          placeholder.innerHTML = 'No screenshot cached<br>Press <strong>Enter</strong> to render';
           statusEl.innerHTML = '';
           statusEl.className = 'status';
         }
@@ -442,13 +531,11 @@ var indexHTML = `<!DOCTYPE html>
       if (!dragging) return;
       const w = document.body.clientWidth - e.clientX;
       previewPane.style.width = Math.max(200, Math.min(800, w)) + 'px';
-      sendResize();
+      if (!viewerOnly) window.dispatchEvent(new Event('resize'));
     });
     document.addEventListener('mouseup', () => dragging = false);
 
-    // Focus terminal
-    document.getElementById('terminal-pane').addEventListener('click', () => term.focus());
-    term.focus();
+
   </script>
 </body>
 </html>

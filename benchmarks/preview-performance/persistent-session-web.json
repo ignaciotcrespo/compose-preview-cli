@@ -1,0 +1,42 @@
+{
+  "artifacts": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-web-benchmark-4273703363",
+  "binary": "/private/tmp/compose-preview-session-test",
+  "complete": true,
+  "endpoint": "source save to SSE notification plus fetched validated PNG; browser paint excluded",
+  "project": "/path/to/sample-library",
+  "samples": [
+    {
+      "sample": 1,
+      "elapsedMs": 949.0515,
+      "pngSha256": "ee4245426c4a189876424c0fb6fc9040c38aa651f0a9f0f694341b208ffb3b91"
+    },
+    {
+      "sample": 2,
+      "elapsedMs": 749.727708,
+      "pngSha256": "654379cede6c3413dfc445f2c076d97439a6be6bab1cac0f6b6731163837a4b2"
+    },
+    {
+      "sample": 3,
+      "elapsedMs": 699.807667,
+      "pngSha256": "fbe5891570b0111f2b8088b0017cc07e481da16859d12c608570654dbb7b05a2"
+    },
+    {
+      "sample": 4,
+      "elapsedMs": 750.224834,
+      "pngSha256": "07ec3aea8b1f5cdb78459bf110a1a8d7fab49b473dec4270a9748b6e5045f3a0"
+    },
+    {
+      "sample": 5,
+      "elapsedMs": 749.862417,
+      "pngSha256": "d39b41aac7bd381c2feb4ef1b4d0177f0561d1d71ab5c6e0162599e2750eb261"
+    }
+  ],
+  "sourceRestored": true,
+  "summary": {
+    "edit": {
+      "samples": 5,
+      "medianMs": 749.862,
+      "p95Ms": 949.052
+    }
+  }
+}

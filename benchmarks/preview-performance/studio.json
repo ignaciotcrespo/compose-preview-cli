@@ -1,0 +1,161 @@
+{
+  "project": "/path/to/sample-library",
+  "target": "@debug",
+  "fqn": "com.example.feature.auth.presentation.login.preview.LoginComponentsPreviewKt.PasswordTextFieldEmptyDarkPreview",
+  "binary": "Android Studio preview API",
+  "platform": "macOS-26.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "startedAt": "2026-12-11T22:33:03-0300",
+  "source": "/path/to/sample-library/src/androidMain/kotlin/com/example/feature/auth/presentation/login/preview/LoginComponentsPreview.kt",
+  "originalSourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+  "artifacts": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11",
+  "buildArgs": [],
+  "samples": [
+    {
+      "scenario": "warmup",
+      "sample": 0,
+      "elapsedMs": 6088.442,
+      "pngSha256": "9de8e017de99cd713c5a9a9354061c43dc299679762f90b5024a69e3c8d1d116",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warmup-0/preview.png",
+      "command": [
+        "android",
+        "studio",
+        "render-compose-preview",
+        "--project=/path/to/sample-library",
+        "--output-image-file=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warmup-0/preview.png",
+        "/path/to/sample-library/src/androidMain/kotlin/com/example/feature/auth/presentation/login/preview/LoginComponentsPreview.kt",
+        "PasswordTextFieldEmptyDarkPreview"
+      ],
+      "buildLogs": [],
+      "buildPhases": []
+    },
+    {
+      "scenario": "warm",
+      "sample": 1,
+      "elapsedMs": 2137.454,
+      "pngSha256": "9de8e017de99cd713c5a9a9354061c43dc299679762f90b5024a69e3c8d1d116",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warm-1/preview.png",
+      "command": [
+        "android",
+        "studio",
+        "render-compose-preview",
+        "--project=/path/to/sample-library",
+        "--output-image-file=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warm-1/preview.png",
+        "/path/to/sample-library/src/androidMain/kotlin/com/example/feature/auth/presentation/login/preview/LoginComponentsPreview.kt",
+        "PasswordTextFieldEmptyDarkPreview"
+      ],
+      "buildLogs": [],
+      "buildPhases": []
+    },
+    {
+      "scenario": "warm",
+      "sample": 2,
+      "elapsedMs": 3653.781,
+      "pngSha256": "9de8e017de99cd713c5a9a9354061c43dc299679762f90b5024a69e3c8d1d116",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warm-2/preview.png",
+      "command": [
+        "android",
+        "studio",
+        "render-compose-preview",
+        "--project=/path/to/sample-library",
+        "--output-image-file=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warm-2/preview.png",
+        "/path/to/sample-library/src/androidMain/kotlin/com/example/feature/auth/presentation/login/preview/LoginComponentsPreview.kt",
+        "PasswordTextFieldEmptyDarkPreview"
+      ],
+      "buildLogs": [],
+      "buildPhases": []
+    },
+    {
+      "scenario": "warm",
+      "sample": 3,
+      "elapsedMs": 1616.837,
+      "pngSha256": "9de8e017de99cd713c5a9a9354061c43dc299679762f90b5024a69e3c8d1d116",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warm-3/preview.png",
+      "command": [
+        "android",
+        "studio",
+        "render-compose-preview",
+        "--project=/path/to/sample-library",
+        "--output-image-file=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warm-3/preview.png",
+        "/path/to/sample-library/src/androidMain/kotlin/com/example/feature/auth/presentation/login/preview/LoginComponentsPreview.kt",
+        "PasswordTextFieldEmptyDarkPreview"
+      ],
+      "buildLogs": [],
+      "buildPhases": []
+    },
+    {
+      "scenario": "warm",
+      "sample": 4,
+      "elapsedMs": 1431.061,
+      "pngSha256": "9de8e017de99cd713c5a9a9354061c43dc299679762f90b5024a69e3c8d1d116",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warm-4/preview.png",
+      "command": [
+        "android",
+        "studio",
+        "render-compose-preview",
+        "--project=/path/to/sample-library",
+        "--output-image-file=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warm-4/preview.png",
+        "/path/to/sample-library/src/androidMain/kotlin/com/example/feature/auth/presentation/login/preview/LoginComponentsPreview.kt",
+        "PasswordTextFieldEmptyDarkPreview"
+      ],
+      "buildLogs": [],
+      "buildPhases": []
+    },
+    {
+      "scenario": "warm",
+      "sample": 5,
+      "elapsedMs": 1378.135,
+      "pngSha256": "9de8e017de99cd713c5a9a9354061c43dc299679762f90b5024a69e3c8d1d116",
+      "sourceSha256": "1dd5a2524dec78c85d5a5befa590f8eb6c168b016d54d34948b6e124f413d5e8",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warm-5/preview.png",
+      "command": [
+        "android",
+        "studio",
+        "render-compose-preview",
+        "--project=/path/to/sample-library",
+        "--output-image-file=/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/warm-5/preview.png",
+        "/path/to/sample-library/src/androidMain/kotlin/com/example/feature/auth/presentation/login/preview/LoginComponentsPreview.kt",
+        "PasswordTextFieldEmptyDarkPreview"
+      ],
+      "buildLogs": [],
+      "buildPhases": []
+    }
+  ],
+  "coldDefinition": "one-shot renderer + --no-daemon single-use Gradle; existing disk/build/compiler caches retained",
+  "endpoint": "completed subprocess and readable, validated PNG; excludes terminal painting/browser polling",
+  "summary": {
+    "warmup": {
+      "samples": 1,
+      "medianMs": 6088.44,
+      "p95Ms": 6088.44,
+      "minMs": 6088.44,
+      "maxMs": 6088.44
+    },
+    "warm": {
+      "samples": 5,
+      "medianMs": 1616.84,
+      "p95Ms": 3653.78,
+      "minMs": 1378.13,
+      "maxMs": 3653.78
+    }
+  },
+  "sourceRestored": true,
+  "complete": false,
+  "failure": {
+    "type": "RuntimeError",
+    "message": "Edited source produced identical PNG; refusing to time stale pixels"
+  },
+  "rejected": [
+    {
+      "scenario": "edit",
+      "sample": 1,
+      "reason": "edited source returned the previous PNG",
+      "image": "/var/folders/p7/v52m4x3d3jqghlplspm20xt00000gn/T/compose-preview-benchmark-cu4iem11/edit-1/preview.png"
+    }
+  ]
+}

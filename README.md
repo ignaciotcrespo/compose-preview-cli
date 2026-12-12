@@ -1,6 +1,6 @@
 # compose-preview
 
-A terminal UI for browsing and running Jetpack Compose `@Preview` composables — without launching Android Studio.
+A terminal UI for browsing and rendering Jetpack Compose `@Preview` composables — without a device, emulator, or IDE.
 
 ![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -10,7 +10,82 @@ A terminal UI for browsing and running Jetpack Compose `@Preview` composables �
 
 You want to check a Compose preview. You open Android Studio. You wait 2 minutes for it to index. You navigate to the file. You wait for the preview to render. All that just to see a button in dark mode.
 
-**compose-preview** scans your project for `@Preview` functions and lets you browse and launch them on a connected device — directly from the terminal, in seconds.
+**compose-preview** uses the official Android CLI to discover compiled previews and render PNGs on your computer. Interactive sessions automatically keep the build connection and renderer warm on compatible setups, with a public CLI fallback. The terminal UI, fullscreen graphics, and HD web viewer use the same renderer selection.
+
+## Host rendering (default)
+
+Install the [official Android CLI](https://developer.android.com/tools/agents/android-cli) and ensure `android preview render --help` works. Your project still needs its normal JDK, Android SDK, dependencies, and a working Gradle build. No APK installation, ADB, device, emulator, or running IDE is needed.
+
+```sh
+compose-preview --target :app@debug
+compose-preview /path/to/project --target :app@freeDebug
+compose-preview --web --target :app@debug
+compose-preview --list --target :app@debug
+compose-preview --screenshot LoginPreview --target :app@debug --output login.png
+```
+
+The target defaults to `:app@debug`, then `:composeApp@debug`, then the first module with previews. Specify a target explicitly for product flavors or another module. Previews in workspace dependencies are included. Compiled discovery supports custom MultiPreview annotations; source locations are shown when the lightweight scanner can match them.
+
+For a standalone library whose `build.gradle.kts` is in the project root, the target is `@debug`, not `:app@debug`. Root libraries are detected automatically, so you can omit `--target`:
+
+```sh
+compose-preview /path/to/standalone-library
+compose-preview /path/to/standalone-library --target @debug
+```
+
+If discovery or rendering fails, the error includes the selected target, workspace, Gradle diagnostic, and the Android CLI's build-log path when provided.
+
+Press **Enter** or **s** to render the selected function. Every returned annotation/configuration and parameter-provider case becomes a separate row and cached image. Press **f** for fullscreen or **w** for the HD browser viewer. The TUI’s initial discovery builds the target. One-shot rendering skips catalog discovery for fully qualified names and exact source matches, with compiled discovery as a fallback. Root variants are passed explicitly to avoid a separate Gradle project-resolution invocation. Subsequent renders reuse the official renderer daemon, which exits after ten idle minutes. Gradle remains responsible for compilation and build freshness.
+
+After the first render, project input changes trigger an automatic render of the selected preview. Requests use one serialized render queue: pending requests are replaced by the latest request, and obsolete completions cannot replace newer images. Automatic/session mode uses a 25 ms debounce and checks project inputs about every 50 ms; after fallback, input polling is 200 ms. Explicit CLI mode uses a 100 ms debounce and 200 ms input polling. Generated build directories are excluded. Use **R** to refresh the compiled preview catalog after adding or removing previews.
+
+Images are isolated by project, target/variant, backend, session/input generation, canonical preview ID, and parameter case. New sessions build before reusing any image; inputs outside the workspace are checked by the build on each requested render. Each web viewer uses its TUI's session. Render errors appear in both viewers, and renderer warnings appear in the status bar.
+
+For CLI output, a single image uses the requested PNG filename. Multiple images are saved individually in a sibling directory (`--output login.png` produces `login/`). `--run` also renders and saves PNGs in host mode. Build time still contributes to edit-to-image latency. Reproducible cold/warm/edit measurements and limitations are in [the preview benchmark report](benchmarks/preview-performance/README.md).
+
+## Persistent sessions and automatic fallback
+
+The TUI, `--web`, and `--session-stdio` default to `--renderer auto`: a compatible persistent session keeps its Gradle Tooling API connection, JVM helper, and private Android renderer alive across renders. No additional flag is needed:
+
+```sh
+compose-preview /path/to/standalone-library --target @debug
+compose-preview /path/to/standalone-library --target @debug --web
+```
+
+On `sample-library` on an Apple M4, ten source edits reached the TUI's published PNG in **764 ms median / 848 ms P95**, including watching, debounce, compilation, rendering, and publication. Five web edits reached a fetched PNG in **750 ms median / 949 ms P95**, including SSE delivery. Browser paint is excluded. Session startup took 7.5 s with cached dependencies and warm Gradle/Kotlin daemons. These are small samples of one component; larger builds, resource changes, and cache repairs can exceed a second. See [the persistent-session investigation](benchmarks/preview-performance/PERSISTENT_SESSION.md) for raw results, freshness checks, and reproduction.
+
+The persistent adapter currently requires **macOS arm64, Android CLI 1.1.16717390 (an exact pinned JVM bundle), Gradle wrapper 8.9 already cached, and a JDK with Java/javac 17+**. The bridge calls a version-specific internal Android CLI API. Other platforms, CLI/Gradle versions, missing packs/tools, helper startup failures, or an incompatible wrapper change automatically switch to `android preview render --daemon`. The private worker is closed first; the choice is retained for the rest of that frontend's lifetime. The TUI header shows `session` or `cli`, and the first successful fallback includes its reason in the status bar. Normal compile/preview errors and source-change races do not trigger a duplicate fallback build.
+
+Use `--renderer cli` to skip the compatibility probe and force the public command, or `--renderer session` to require persistence and report unsupported setups as errors. `--experimental-session` remains an alias for `--renderer session`. Compiled catalog discovery and one-shot `--run`/`--screenshot` exports continue using the public CLI; a one-shot export cannot amortize session startup. `--device` retains its separate ADB workflow.
+
+Persistent requests execute the official runfiles build and reload its resulting manifest. Content checks invalidate changed paths, force a rebuild for edits that preserve size and timestamp, and reject generations changed during rendering. Public CLI fallback also checks input contents before and after rendering. A failed build returns diagnostics and publishes no image. Automatic/session web notification polling is 50 ms. Quitting releases this session's private renderer. Gradle daemons remain shared. Adding/removing previews still requires **R** to refresh the catalog.
+
+For editor integrations or automation, keep one process open and exchange JSON lines on stdin/stdout. `--session-stdio` uses automatic selection and skips catalog discovery; use fully qualified preview method names. It also accepts `--renderer cli` and `--renderer session`:
+
+```sh
+compose-preview /path/to/standalone-library --target @debug --session-stdio
+```
+
+```json
+{"id":1,"fqns":["com.example.LoginPreviewKt.LoginPreview"],"output":"/tmp/previews/first"}
+{"id":2,"fqns":["com.example.LoginPreviewKt.LoginPreview"],"output":"/tmp/previews/second"}
+{"id":3,"op":"close"}
+```
+
+Send the second request after saving an edit. Successful responses include the selected `backend` (`session` or `cli`), image paths, SHA-256 hashes, a source fingerprint, and timings. The public CLI provides total time; its separate build/render phase timings are unavailable and remain zero. Failed responses include an error and no images; corrected source can render in the same process. EOF also closes the frontend. Cancellation closes the worker; restart the frontend afterward.
+
+## Device rendering (optional)
+
+Pass `--device` to retain the ADB workflow, including device/emulator selection, installation, launch, delayed capture, and crash detection:
+
+```sh
+compose-preview --device
+compose-preview --device --web
+compose-preview --device --run LoginPreview
+compose-preview --device --screenshot LoginPreview --delay 3
+```
+
+Device-specific controls and behavior below apply to `--device` mode.
 
 ## Screenshot
 
@@ -40,11 +115,11 @@ You want to check a Compose preview. You open Android Studio. You wait 2 minutes
 
 ## What it does
 
-- **Scan** — Discovers all `@Preview` composables across all Gradle modules automatically
+- **Discover** — Uses compiled Android CLI discovery, including custom MultiPreview annotations
 - **Browse** — Navigate modules and previews in a three-panel TUI with keyboard and mouse
 - **Search** — Live filter bar (`/`) matches preview names across all modules, counts update in real time
-- **Run** — Launch any preview on a connected device via ADB with `Enter`
-- **Screenshot** — Capture a preview screenshot (`s`) displayed directly in the terminal
+- **Render** — Render previews on the host with `Enter` or `s`; use `--device` for ADB launching
+- **PNG previews** — Display rendered images directly in the terminal; preserve all configurations and provider cases
 - **Fullscreen HD** — Press `f` to view the screenshot fullscreen using your terminal's native graphics protocol (Kitty, iTerm2, WezTerm, Ghostty), navigate between previews with `↑/↓`
 - **Crash detection** — Automatically detects when a preview crashes and shows the root cause error in the preview panel
 - **HD Web Preview** — Press `w` to open a local web viewer in your browser with full-quality preview rendering
@@ -92,20 +167,23 @@ compose-preview --web --port 8080
 # List all previews as JSON (for scripting/CI):
 compose-preview --list
 
-# Run a specific preview on a connected device:
+# Render a specific preview on the host:
 compose-preview --run SplashScreenPreview
 
 # Take a screenshot of a preview (saves to preview.png):
 compose-preview --screenshot SplashScreenPreview
 
-# Custom output file and render delay (default: 1s):
-compose-preview --screenshot SplashScreenPreview --output splash.png --delay 3
+# Custom output file:
+compose-preview --screenshot SplashScreenPreview --output splash.png
+
+# Device screenshot with a capture delay:
+compose-preview --device --screenshot SplashScreenPreview --output splash.png --delay 3
 
 # Clear cached screenshots:
 compose-preview --clear
 
 # Dismiss "built for older Android" dialog automatically:
-compose-preview --dismiss-dialog
+compose-preview --device --dismiss-dialog
 ```
 
 ### Layout
@@ -141,15 +219,15 @@ compose-preview --dismiss-dialog
 |-----|--------|
 | `/` | Focus search bar — type to filter previews live |
 | `Tab` | Exit search / switch between Modules and Previews panels |
-| `Enter` | Run selected preview on device (auto-captures screenshot) |
+| `Enter` | Render selected preview (launch + capture with `--device`) |
 | `Esc` | Clear filter and exit search |
 | `j/k` or `↑/↓` | Navigate items in focused panel |
-| `s` | Capture screenshot of the selected preview |
+| `s` | Render selected preview (capture screenshot with `--device`) |
 | `f` | Fullscreen HD preview with native terminal graphics — `↑/↓` to navigate between previews |
 | `w` | Toggle HD web preview viewer in browser |
-| `i` | Install APK via Gradle (auto-detects build variants) |
-| `d` | Open device / emulator picker (press `f` in picker to toggle fast mode) |
-| `x` | Open kill emulator picker — select a running emulator to stop it |
+| `i` | Render selected preview; install APK via Gradle in `--device` mode |
+| `d` | Device mode: open device / emulator picker |
+| `x` | Device mode: open kill emulator picker |
 | `R` | Refresh project scan |
 | `1` / `2` | Focus Modules / Previews panel directly |
 | `q` | Quit |
@@ -176,9 +254,9 @@ Module counts update to show only matching previews. Press `Tab` to move to the 
 
 ### Screenshots
 
-Press `s` to capture a screenshot of the selected preview. The screenshot is rendered directly in the terminal using half-block characters. Screenshots are cached — a dot marker (`◉`) next to a preview name indicates a cached screenshot.
+Press `s` to render the selected preview, or capture its device screen in `--device` mode. Images display directly in the terminal using half-block characters. A dot marker (`◉`) next to a preview name indicates a cached image for the current input generation.
 
-Running a preview with `Enter` also auto-captures a screenshot after a short delay.
+Pressing `Enter` also renders the preview. Only device mode uses a capture delay.
 
 Press `f` to enter **fullscreen HD mode** using your terminal's native graphics protocol for pixel-perfect quality. Use `↑/↓` to navigate between previews — cached screenshots display instantly, uncached ones are captured on the fly. Supported terminals: Kitty, iTerm2, WezTerm, Ghostty. Other terminals fall back to half-block rendering. Press any other key to return to the TUI.
 
@@ -226,7 +304,9 @@ When you press `i`, compose-preview queries Gradle for all available install tas
 
 Select a task with `Enter`. The choice is remembered for subsequent installs.
 
-## Requirements
+## Device-mode requirements
+
+Host mode uses the Android CLI and the normal project build tools, as described above. For `--device`:
 
 - **ADB** on your PATH (from Android SDK platform-tools)
 - A connected Android device or emulator
@@ -240,13 +320,14 @@ debugImplementation("androidx.compose.ui:ui-tooling")
 
 ## How it works
 
-1. **Discover** — Walks your Gradle project to find modules via `build.gradle.kts` files
-2. **Scan** — Parses `.kt` files for `@Preview` annotations using regex (fast, no compilation needed)
-3. **Resolve** — Extracts package name, JVM class name (`FileNameKt`), function name, and preview parameters
-4. **Launch** — Sends `adb shell am start -W` with the composable FQN to `PreviewActivity` (waits for Activity to be displayed)
-5. **Detect** — Auto-discovers the installed app package, trying all flavor variants
+1. Find the Gradle project root and select a build target/variant.
+2. Compile and discover previews with `android preview list --all --format=json`.
+3. Queue the selected method for `android preview render --daemon --format=json`.
+4. Validate JSON diagnostics and PNG outputs from a fresh temporary directory.
+5. Store every configuration/provider case under its canonical identity and current input generation.
+6. Publish only the current selection to the existing terminal or session-scoped web viewer.
 
-Works with both pure Android and Kotlin Multiplatform (KMP) projects.
+The `--device` backend retains source scanning and ADB `PreviewActivity` launching. Headless rendering support depends on the official CLI's compatibility with the project's AGP, Kotlin, Compose, and Android target. KMP previews must be available through a supported Android build target.
 
 ## Supported project structures
 
