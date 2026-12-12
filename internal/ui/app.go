@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,7 +101,9 @@ type Model struct {
 	session           string
 	hostRendered      bool
 	discovering       bool
-	watchPaused       bool
+	fullscreen        *fullscreenState
+	fullscreenEpoch   uint64
+	display           *imgrender.Display
 
 	state controller.State
 
@@ -166,6 +167,7 @@ type Model struct {
 
 // Options configures optional TUI behavior.
 type Options struct {
+	Display      *imgrender.Display
 	RendererMode renderer.Mode // auto (zero value), public CLI, or required session
 	Device       bool          // explicitly use the legacy ADB backend
 	Target       string        // Android CLI build reference, e.g. :app@freeDebug
@@ -246,6 +248,7 @@ func NewModel(result scanner.ScanResult, projectRoot string, opts ...Options) Mo
 		cacheBackend = renderer.CacheBackend(opt.RendererMode)
 	}
 	m := Model{
+		display:          opt.Display,
 		rendererMode:     opt.RendererMode,
 		host:             !opt.Device,
 		target:           opt.Target,
@@ -296,6 +299,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before := m.selectionKey()
 	next, cmd := m.update(msg)
 	model := next.(Model)
+	_, hostResult := msg.(hostRenderMsg)
+	_, deviceResult := msg.(screenshotMsg)
+	model.syncFullscreen(hostResult || deviceResult)
 	if before != model.selectionKey() {
 		model.publishSelection()
 	}
@@ -303,6 +309,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if handled, cmd := m.updateFullscreen(msg); handled {
+		return m, cmd
+	}
 	if m.host {
 		if handled, cmd := m.updateHost(msg); handled {
 			return m, cmd
@@ -313,6 +322,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		if m.display != nil {
+			g := imgrender.TerminalGeometry(m.display)
+			g.Columns = msg.Width
+			g.Rows = msg.Height
+			m.display.ObserveGeometry(g)
+			if m.fullscreen != nil {
+				return m, func() tea.Msg { m.display.QueryGeometry(); return nil }
+			}
+		}
 		return m, nil
 
 	case tea.FocusMsg:
@@ -356,9 +374,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Recheck staleness
 		m.needsBuild, m.buildWarning = gradle.NeedsBuild(m.appModulePath, m.projectRoot)
-		return m, nil
-
-	case fullscreenDoneMsg:
 		return m, nil
 
 	case screenshotMsg:
@@ -427,6 +442,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case adbLaunchMsg:
 		if msg.err != nil {
+			m.capturing = false
 			m.errorMsg = fmt.Sprintf("Launch failed: %v", msg.err)
 			return m, nil
 		}
@@ -1041,229 +1057,6 @@ func (m *Model) openScreenshotExternal() {
 	cmd.Start()
 	m.statusMsg = fmt.Sprintf("Opened: %s", tmpFile)
 }
-
-// fullscreenPreview temporarily exits the TUI and shows the screenshot
-// fullscreen using the terminal's native graphics protocol.
-// Supports navigating between previews with up/down arrow keys.
-func (m *Model) fullscreenPreview() tea.Cmd {
-	if m.host && m.capturing {
-		m.statusMsg = "Wait for the current render before entering fullscreen"
-		return nil
-	}
-	previews := m.filteredPreviews()
-	if len(previews) == 0 {
-		return nil
-	}
-	if m.host && m.discovering {
-		m.statusMsg = "Wait for preview discovery before entering fullscreen"
-		return nil
-	}
-	m.watchPaused = m.host
-	command := &fullscreenImgCmd{
-		previews: append([]scanner.PreviewFunc(nil), previews...), sel: m.state.PreviewSel,
-		cache: m.screenshotCache, serial: m.deviceSerial(), appId: m.appId,
-		delay: m.screenshotDelay, hostQueue: m.renderQueue,
-		generation: m.session + m.sourceFingerprint, root: m.projectRoot, session: m.session,
-	}
-	return tea.Exec(command, func(err error) tea.Msg {
-		key := ""
-		if command.sel >= 0 && command.sel < len(command.previews) {
-			key = command.previews[command.sel].CacheKey()
-		}
-		return fullscreenDoneMsg{outputs: command.outputs, selection: key, err: err}
-	})
-}
-
-// deviceSerial returns the serial of the first connected device, or empty.
-func (m *Model) deviceSerial() string {
-	if len(m.devices) > 0 {
-		return m.devices[0].Serial
-	}
-	return ""
-}
-
-// fullscreenDoneMsg is sent when the fullscreen preview is dismissed.
-type fullscreenDoneMsg struct {
-	outputs   []renderer.Output
-	selection string
-	err       error
-}
-
-// fullscreenImgCmd implements tea.ExecCommand to display an image fullscreen
-// with interactive navigation between previews.
-type fullscreenImgCmd struct {
-	root, session string
-	outputs       []renderer.Output
-	hostQueue     *renderer.Queue
-	generation    string
-
-	previews []scanner.PreviewFunc
-	sel      int
-	cache    *screenshot.Cache
-	serial   string
-	appId    string
-	delay    time.Duration
-	stdin    io.Reader
-	stdout   io.Writer
-	stderr   io.Writer
-}
-
-func (c *fullscreenImgCmd) SetStdin(r io.Reader)  { c.stdin = r }
-func (c *fullscreenImgCmd) SetStdout(w io.Writer) { c.stdout = w }
-func (c *fullscreenImgCmd) SetStderr(w io.Writer) { c.stderr = w }
-
-func (c *fullscreenImgCmd) Run() error {
-	f, ok := c.stdin.(*os.File)
-	if !ok {
-		return nil
-	}
-	oldState, err := makeRaw(f.Fd())
-	if err != nil {
-		return nil
-	}
-	defer restoreTerminal(f.Fd(), oldState)
-
-	proto := imgrender.DetectGraphics()
-	sel := c.sel
-
-	for {
-		c.sel = sel
-		c.renderFullscreen(proto, sel)
-
-		// Read key input
-		key := readKey(f)
-		switch key {
-		case "up":
-			if sel > 0 {
-				sel--
-			}
-		case "down":
-			if sel < len(c.previews)-1 {
-				sel++
-			}
-		default:
-			// Any other key exits fullscreen
-			return nil
-		}
-	}
-}
-
-func (c *fullscreenImgCmd) renderFullscreen(proto imgrender.Protocol, sel int) {
-	w, h := imgrender.TerminalSize(c.stdout)
-	p := c.previews[sel]
-
-	// Clear screen
-	fmt.Fprint(c.stdout, "\033[2J\033[H")
-
-	// Title bar
-	title := fmt.Sprintf(" %s (%d/%d) — ↑↓ navigate · any key to return",
-		p.FunctionName, sel+1, len(c.previews))
-	fmt.Fprintln(c.stdout, title)
-	fmt.Fprintln(c.stdout)
-
-	if c.hostQueue != nil {
-		fingerprint, err := renderer.Fingerprint(c.root)
-		if err != nil {
-			fmt.Fprint(c.stdout, "  "+err.Error())
-			return
-		}
-		c.generation = c.session + fingerprint
-		c.cache.SetGeneration(c.generation)
-	}
-	// Check cache
-	entry := c.cache.Get(p.CacheKey())
-	if entry != nil {
-		rendered := proto.Render(entry.PNGData, w, h-3)
-		fmt.Fprint(c.stdout, rendered)
-		return
-	}
-
-	if c.hostQueue != nil {
-		fmt.Fprint(c.stdout, "  Rendering preview...")
-		result := <-c.hostQueue.Submit(renderer.Request{FQNs: []string{p.FQN}, Generation: c.generation})
-		if result.Err != nil {
-			fmt.Fprint(c.stdout, "\n  Render failed: "+result.Err.Error())
-			return
-		}
-		c.outputs = append(c.outputs, result.Output)
-		c.generation = c.session + result.Output.Fingerprint
-		c.cache.SetGeneration(c.generation)
-		// Returning to the main model reconciles every configuration/provider case.
-		for _, image := range result.Output.Images {
-			candidate := renderedPreview(p, image)
-			if p.PreviewID == "" || (p.PreviewID == image.PreviewID && p.Case == image.Case) {
-				if err := c.cache.Put(candidate.CacheKey(), image.PNG); err != nil {
-					fmt.Fprint(c.stdout, "\n  Cache failed: "+err.Error())
-					return
-				}
-				c.previews[sel] = candidate
-				c.cache.SignalSelection(candidate.CacheKey(), candidate.FQN)
-				fmt.Fprint(c.stdout, "\033[2J\033[H"+title+"\n\n"+proto.Render(image.PNG, w, h-3))
-				return
-			}
-		}
-		fmt.Fprint(c.stdout, "\n  Preview configuration no longer exists; return and refresh")
-		return
-	}
-
-	// Not cached — try to capture
-	if c.serial == "" {
-		fmt.Fprint(c.stdout, "  No device connected")
-		return
-	}
-
-	fmt.Fprint(c.stdout, "  Capturing screenshot...")
-
-	// Launch and capture
-	packages := adb.FindInstalledPackage(c.serial, c.appId)
-	for _, pkg := range packages {
-		if err := adb.LaunchPreview(c.serial, pkg, p.FQN, false); err == nil {
-			break
-		}
-	}
-	time.Sleep(c.delay)
-	data, err := adb.CaptureScreenshot(c.serial)
-	if err != nil {
-		fmt.Fprint(c.stdout, "\n  Capture failed: "+err.Error())
-		return
-	}
-
-	c.cache.Put(p.CacheKey(), data)
-	c.cache.SignalSelection(p.CacheKey(), p.FQN)
-
-	// Clear and redraw with the image
-	fmt.Fprint(c.stdout, "\033[2J\033[H")
-	fmt.Fprintln(c.stdout, fmt.Sprintf(" %s (%d/%d) — ↑↓ navigate · any key to return",
-		p.FunctionName, sel+1, len(c.previews)))
-	fmt.Fprintln(c.stdout)
-	rendered := proto.Render(data, w, h-3)
-	fmt.Fprint(c.stdout, rendered)
-}
-
-// readKey reads a single key or escape sequence from the terminal in raw mode.
-// Returns "up", "down", or the raw character string.
-func readKey(f *os.File) string {
-	buf := make([]byte, 3)
-	n, err := f.Read(buf)
-	if err != nil || n == 0 {
-		return "q"
-	}
-	if n == 1 {
-		return string(buf[0])
-	}
-	// Escape sequences: ESC [ A (up), ESC [ B (down)
-	if n >= 3 && buf[0] == 0x1b && buf[1] == '[' {
-		switch buf[2] {
-		case 'A':
-			return "up"
-		case 'B':
-			return "down"
-		}
-	}
-	return string(buf[:n])
-}
-
-// makeRaw and restoreTerminal are in terminal_darwin.go / terminal_linux.go
 
 // captureScreenshot takes a screenshot of the current preview.
 func (m *Model) captureScreenshot() tea.Cmd {

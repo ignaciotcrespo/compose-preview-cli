@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -11,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -39,6 +41,7 @@ func main() {
 	webMode := false
 	deviceMode := false
 	rendererMode, sessionStdio := renderer.Auto, false
+	graphicsMode := imgrender.GraphicsAuto
 	target := ""
 	listMode := false
 	clearCache := false
@@ -64,6 +67,8 @@ Requires the official Android CLI with preview list/render support.
                           cli uses the public Android CLI; session requires compatibility
   --experimental-session  Alias for --renderer session
   --session-stdio         Persistent JSONL frontend for automation (auto fallback)
+  --graphics auto|kitty|iterm2|text|none
+                          Fullscreen image display (independent of renderer)
   --device                Use the legacy ADB backend instead
   --web                   Open the TUI and HD preview in a browser
   --port 9999             Web server port
@@ -95,6 +100,22 @@ Requires the official Android CLI with preview list/render support.
 			rendererMode = parsed
 		} else if arg == "--session-stdio" {
 			sessionStdio = true
+		} else if arg == "--graphics" || strings.HasPrefix(arg, "--graphics=") {
+			value := strings.TrimPrefix(arg, "--graphics=")
+			if arg == "--graphics" {
+				if i+1 >= len(os.Args) {
+					fmt.Fprintln(os.Stderr, "Error: --graphics requires a mode")
+					os.Exit(1)
+				}
+				i++
+				value = os.Args[i]
+			}
+			parsed, err := imgrender.ParseGraphics(value)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "Error:", err)
+				os.Exit(1)
+			}
+			graphicsMode = parsed
 		} else if arg == "--device" {
 			deviceMode = true
 		} else if arg == "--target" && i+1 < len(os.Args) {
@@ -194,7 +215,7 @@ Requires the official Android CLI with preview list/render support.
 		return
 	}
 	if webMode {
-		runWebMode(root, webPort, target, deviceMode, rendererMode)
+		runWebMode(root, webPort, target, deviceMode, rendererMode, graphicsMode)
 		return
 	}
 	// One-shot rendering can resolve an explicit FQN or an exact source match
@@ -253,15 +274,40 @@ Requires the official Android CLI with preview list/render support.
 	}
 
 	// Launch TUI
+	display := imgrender.NewDisplay(os.Stdout, graphicsMode)
+	defer display.Close()
+	var terminalProgram atomic.Pointer[tea.Program]
+	input := io.Reader(os.Stdin)
+	var bridge *imgrender.InputBridge
+	if imgrender.TerminalOutput(os.Stdin) {
+		bridge, err = imgrender.NewInputBridge(os.Stdin, func(reply imgrender.TerminalReply) {
+			if p := terminalProgram.Load(); p != nil {
+				p.Send(reply)
+			}
+		})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Error initializing terminal input:", err)
+			os.Exit(1)
+		}
+		defer bridge.Close()
+		input = bridge.Input
+	}
 	model := ui.NewModel(result, root, ui.Options{
+		Display:         display,
 		RendererMode:    rendererMode,
 		Device:          deviceMode,
 		Target:          target,
 		DismissDialog:   dismissDialog,
 		ScreenshotDelay: time.Duration(screenshotDelay) * time.Second,
 	})
-	p := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus())
+	p := tea.NewProgram(model, tea.WithInput(input), tea.WithOutput(display), tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus())
+	terminalProgram.Store(p)
 	final, err := p.Run()
+	terminalProgram.Store(nil)
+	if bridge != nil {
+		bridge.Close()
+	}
+	display.Close()
 	if finalModel, ok := final.(ui.Model); ok {
 		finalModel.Close()
 	} else {
@@ -273,7 +319,7 @@ Requires the official Android CLI with preview list/render support.
 	}
 }
 
-func runWebMode(root string, port int, target string, device bool, mode renderer.Mode) {
+func runWebMode(root string, port int, target string, device bool, mode renderer.Mode, graphics imgrender.GraphicsMode) {
 	// In web mode, start the server and open the browser.
 	// The server spawns the TUI in a PTY internally.
 	goBinary, err := os.Executable()
@@ -283,7 +329,7 @@ func runWebMode(root string, port int, target string, device bool, mode renderer
 	}
 
 	backend := renderer.CacheBackend(mode)
-	childArgs := []string{"--target", target, "--renderer", mode.String()}
+	childArgs := []string{"--target", target, "--renderer", mode.String(), "--graphics", graphics.String()}
 	pollInterval := 200 * time.Millisecond
 	if mode != renderer.CLI && !device {
 		pollInterval = 50 * time.Millisecond

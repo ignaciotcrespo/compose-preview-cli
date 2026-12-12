@@ -10,9 +10,8 @@ import (
 //  1. Create a new file (e.g., protocol_foo.go) implementing Protocol
 //  2. Add detection logic here
 //
-// NOTE: Inside Bubbletea's alt-screen mode, graphics protocols (Kitty, iTerm2)
-// break the panel layout. The TUI always uses half-block rendering.
-// Use DetectGraphics() for standalone/non-TUI contexts (e.g., --screenshot).
+// The normal three-panel TUI uses text thumbnails. Managed fullscreen uses a
+// separate Display so native image sequences bypass the text layout engine.
 func detect() Protocol {
 	return &halfBlockProtocol{}
 }
@@ -21,6 +20,9 @@ func detect() Protocol {
 // for use outside the TUI (e.g., printing an image to stdout).
 // Falls back to half-block if no graphics protocol is detected.
 func DetectGraphics() Protocol {
+	if !TerminalOutput(os.Stdout) {
+		return &noGraphicsProtocol{}
+	}
 	term := os.Getenv("TERM_PROGRAM")
 	termInfo := os.Getenv("TERM")
 
@@ -47,3 +49,8 @@ func DetectGraphics() Protocol {
 
 	return &halfBlockProtocol{}
 }
+
+type noGraphicsProtocol struct{}
+
+func (*noGraphicsProtocol) Name() string                                 { return "none" }
+func (*noGraphicsProtocol) Render(data []byte, width, height int) string { return "" }

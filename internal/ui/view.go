@@ -11,6 +11,9 @@ import (
 )
 
 func (m Model) View() string {
+	if m.fullscreen != nil {
+		return m.fullscreenView()
+	}
 	if m.width == 0 {
 		return "Loading..."
 	}

@@ -4,28 +4,16 @@ package imgrender
 
 import (
 	"io"
-	"os"
 	"syscall"
 	"unsafe"
 )
 
-func terminalSize(w io.Writer) (int, int) {
-	fd := uintptr(syscall.Stdout)
-	if f, ok := w.(*os.File); ok {
-		fd = f.Fd()
+func terminalSize(w io.Writer) (int, int) { g := TerminalGeometry(w); return g.Columns, g.Rows }
+func terminalPixels(fd uintptr) (int, int) {
+	var ws struct{ Row, Col, Xpixel, Ypixel uint16 }
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, uintptr(syscall.TIOCGWINSZ), uintptr(unsafe.Pointer(&ws)))
+	if errno != 0 {
+		return 0, 0
 	}
-	type winsize struct {
-		Row, Col, Xpixel, Ypixel uint16
-	}
-	var ws winsize
-	_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, fd,
-		uintptr(syscall.TIOCGWINSZ), uintptr(unsafe.Pointer(&ws)))
-	width, height := int(ws.Col), int(ws.Row)
-	if width <= 0 {
-		width = 80
-	}
-	if height <= 0 {
-		height = 24
-	}
-	return width, height
+	return int(ws.Xpixel), int(ws.Ypixel)
 }

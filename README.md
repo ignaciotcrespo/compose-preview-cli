@@ -120,7 +120,7 @@ Device-specific controls and behavior below apply to `--device` mode.
 - **Search** — Live filter bar (`/`) matches preview names across all modules, counts update in real time
 - **Render** — Render previews on the host with `Enter` or `s`; use `--device` for ADB launching
 - **PNG previews** — Display rendered images directly in the terminal; preserve all configurations and provider cases
-- **Fullscreen HD** — Press `f` to view the screenshot fullscreen using your terminal's native graphics protocol (Kitty, iTerm2, WezTerm, Ghostty), navigate between previews with `↑/↓`
+- **Live fullscreen** — Press `f` for native images with fit, 1:1 inspection, zoom/pan, live source refresh, and resize handling; use `n`/`p` to switch previews
 - **Crash detection** — Automatically detects when a preview crashes and shows the root cause error in the preview panel
 - **HD Web Preview** — Press `w` to open a local web viewer in your browser with full-quality preview rendering
 - **Install** — Trigger Gradle install tasks (`i`) with automatic variant detection (dev, qa, accept, production)
@@ -223,7 +223,7 @@ compose-preview --device --dismiss-dialog
 | `Esc` | Clear filter and exit search |
 | `j/k` or `↑/↓` | Navigate items in focused panel |
 | `s` | Render selected preview (capture screenshot with `--device`) |
-| `f` | Fullscreen HD preview with native terminal graphics — `↑/↓` to navigate between previews |
+| `f` | Live fullscreen preview — `0` fit, `1` 1:1, `+`/`-` zoom, arrows pan, `n`/`p` switch previews, `Esc` returns |
 | `w` | Toggle HD web preview viewer in browser |
 | `i` | Render selected preview; install APK via Gradle in `--device` mode |
 | `d` | Device mode: open device / emulator picker |
@@ -258,9 +258,27 @@ Press `s` to render the selected preview, or capture its device screen in `--dev
 
 Pressing `Enter` also renders the preview. Only device mode uses a capture delay.
 
-Press `f` to enter **fullscreen HD mode** using your terminal's native graphics protocol for pixel-perfect quality. Use `↑/↓` to navigate between previews — cached screenshots display instantly, uncached ones are captured on the fly. Supported terminals: Kitty, iTerm2, WezTerm, Ghostty. Other terminals fall back to half-block rendering. Press any other key to return to the TUI.
+Press `f` to enter the **managed live fullscreen viewer**. It uses the same render queue, generation checks, cache, and selected preview as the TUI and web viewer. Opening an uncached preview starts a render. Source edits keep rendering while fullscreen is open; build errors hide the old image and remain visible. Resizing, zooming, and panning reuse the cached image without starting a build.
 
-The `--screenshot` CLI command also displays the image inline using the native graphics protocol.
+| Fullscreen key | Action |
+|---|---|
+| `0` | Fit the image without enlarging a small source |
+| `1` | Inspect at 1:1 source pixels |
+| `+` / `-` | Zoom in / out |
+| Arrows or `h` / `j` / `k` / `l` | Pan the zoomed image |
+| `n` / `p`, Page Down / Up, Tab / Shift-Tab | Next / previous preview |
+| `r`, Enter, `s` | Render the selected preview again |
+| `w` / `o` | Existing web viewer / open the PNG externally |
+| `Esc`, `f`, `q` | Return to the TUI |
+| Ctrl+C | Quit the application |
+
+The viewer probes Kitty graphics once with a 250 ms deadline and measures terminal cell pixels through OS geometry or terminal replies. Older iTerm2/WezTerm sessions can use the iTerm2 inline-image path when their cell-size response confirms the connection. The original PNG remains the source of truth. Kitty uploads are retained for placement, clipping, and zoom; the inline-image path crops losslessly when needed and delegates scaling to the terminal. Fit is scaled output; use 1:1 for pixel inspection.
+
+Use `--graphics auto|kitty|iterm2|text|none` to select fullscreen display independently of `--renderer`. `auto` is the default. Unsupported terminals use an explicitly labeled text thumbnail; `1`, zoom, and pan explain when native graphics or measured pixel geometry is missing. `--graphics none` disables the fullscreen image. The normal three-panel TUI retains its text thumbnail.
+
+Windows input and cell-count resizing use the shared VT input path; terminals without a supported image protocol use text or the existing web/PNG viewer. SIXEL is not implemented. Automatic mode stays on text inside tmux/screen; forcing a native protocol requires a compatible passthrough configuration. SSH uses image bytes rather than remote file paths. The web terminal uses text while its existing image panel receives the full PNG. Owned Kitty image data is released on generation invalidation, fullscreen exit, and application shutdown.
+
+The `--screenshot` CLI command also displays the original PNG inline using a supported native graphics protocol. Redirected stdout receives no image escape sequences.
 
 ### Crash detection
 

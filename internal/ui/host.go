@@ -152,9 +152,6 @@ func (m *Model) updateHost(msg tea.Msg) (bool, tea.Cmd) {
 	case tea.FocusMsg:
 		return true, nil
 	case inputTickMsg:
-		if m.watchPaused {
-			return true, m.watchInputs()
-		}
 		root := m.projectRoot
 		return true, func() tea.Msg {
 			fingerprint, err := renderer.Fingerprint(root)
@@ -230,29 +227,6 @@ func (m *Model) updateHost(msg tea.Msg) (bool, tea.Cmd) {
 
 		m.statusMsg = fmt.Sprintf("Discovered %d previews", len(msg.result.AllPreviews))
 		m.errorMsg = ""
-		m.publishSelection()
-		return true, nil
-	case fullscreenDoneMsg:
-		m.watchPaused = false
-		if msg.err != nil {
-			m.errorMsg = msg.err.Error()
-		}
-		if len(msg.outputs) > 0 {
-			newest := msg.outputs[len(msg.outputs)-1].Fingerprint
-			m.sourceFingerprint = newest
-			m.screenshotCache.SetGeneration(m.session + newest)
-			m.hostRendered = true
-			for _, output := range msg.outputs {
-				if output.Fingerprint != newest {
-					continue
-				}
-				if err := m.applyHostOutput(output); err != nil {
-					m.errorMsg = err.Error()
-				}
-			}
-			m.restorePreview(msg.selection, "")
-		}
-
 		m.publishSelection()
 		return true, nil
 	}

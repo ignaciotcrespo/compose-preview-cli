@@ -1,0 +1,257 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/creack/pty"
+	"github.com/ignaciotcrespo/compose-preview-cli/internal/server"
+)
+
+// Real PTY integration: the fake Android executable produces deterministic PNGs
+// from source contents. No SDK, private sample project or emulator is required.
+func TestManagedFullscreenPTY(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix PTY harness; Windows is cross-compiled separately")
+	}
+	base := t.TempDir()
+	root := filepath.Join(base, "project")
+	source := filepath.Join(root, "src/main/kotlin/com/example/Preview.kt")
+	counter := filepath.Join(base, "renders.log")
+	if err := os.MkdirAll(filepath.Dir(source), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for path, data := range map[string]string{filepath.Join(root, "settings.gradle.kts"): "rootProject.name = \"sample\"", filepath.Join(root, "build.gradle.kts"): "", source: "package com.example\n@Preview\n@Composable\nfun SamplePreview() {}\n"} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(base, "bin")
+	os.MkdirAll(bin, 0755)
+	script := "#!/bin/sh\nexec '" + strings.ReplaceAll(exe, "'", "'\\''") + "' -test.run=^TestFullscreenAndroidProcess$ -- \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "android"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe, "-test.run=^TestFullscreenAppProcess$")
+	cmd.Env = append(os.Environ(), "COMPOSE_TEST_FULLSCREEN=1", "COMPOSE_TEST_PROJECT="+root, "COMPOSE_TEST_SOURCE="+source, "COMPOSE_TEST_COUNTER="+counter, "COMPOSE_PREVIEW_SHARED_DIR="+filepath.Join(base, "viewer"), "TERM=xterm-256color", "TERM_PROGRAM=", "COMPOSE_PREVIEW_ELECTRON=", "TMUX=", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	tty, err := pty.Start(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tty.Close()
+	defer func() {
+		if cmd.Process != nil {
+			cmd.Process.Kill()
+		}
+	}()
+	if err := pty.Setsize(tty, &pty.Winsize{Rows: 40, Cols: 120}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var transcript bytes.Buffer
+	stop := make(chan struct{})
+	go func() {
+		defer close(stop)
+		queries := map[string]bool{}
+		geometryCount := 0
+		for {
+			data := make([]byte, 65536)
+			n, e := tty.Read(data)
+			if n > 0 {
+				mu.Lock()
+				transcript.Write(data[:n])
+				text := transcript.String()
+				mu.Unlock()
+				count := strings.Count(text, "\x1b[16t")
+				for geometryCount < count {
+					tty.Write([]byte("\x1b[6;16;8t"))
+					geometryCount++
+				}
+				for _, match := range regexp.MustCompile(`a=q,i=([0-9]+)`).FindAllStringSubmatch(text, -1) {
+					if !queries[match[1]] {
+						queries[match[1]] = true
+						tty.Write([]byte("\x1b_Gi=" + match[1] + ";OK\x1b\\"))
+					}
+				}
+			}
+			if e != nil {
+				return
+			}
+		}
+	}()
+	snapshot := func() string { mu.Lock(); defer mu.Unlock(); return transcript.String() }
+	wait := func(label string, predicate func(string) bool) {
+		t.Helper()
+		deadline := time.Now().Add(8 * time.Second)
+		for time.Now().Before(deadline) {
+			if predicate(snapshot()) {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		text := snapshot()
+		if len(text) > 2500 {
+			text = text[len(text)-2500:]
+		}
+		t.Fatalf("timeout waiting for %s: %q", label, text)
+	}
+	countRenders := func() int { data, _ := os.ReadFile(counter); return strings.Count(string(data), "\n") }
+	wait("TUI", func(s string) bool { return strings.Contains(s, "Compose Preview Browser") })
+	tty.Write([]byte("f"))
+	wait("native image", func(s string) bool {
+		return strings.Contains(s, "a=t,f=100") && strings.Contains(s, " · kitty · fit")
+	})
+	if countRenders() != 1 {
+		t.Fatalf("fullscreen did not render exactly once: %d", countRenders())
+	}
+	initialUploads := strings.Count(snapshot(), "a=t,f=100")
+	viewer := server.New(0, exe, root, server.Options{SharedDir: filepath.Join(base, "viewer"), ViewerOnly: true})
+	if _, err := viewer.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer viewer.Stop()
+	fetchWeb := func() []byte {
+		t.Helper()
+		response, err := http.Get(viewer.URL() + "/screenshot")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		data, err := io.ReadAll(response.Body)
+		if err != nil || response.StatusCode != http.StatusOK {
+			t.Fatal("web PNG unavailable", err)
+		}
+		return data
+	}
+	firstWeb := fetchWeb()
+	tty.Write([]byte("1"))
+	wait("1:1", func(s string) bool { return strings.Contains(s, " · 100%") })
+	tty.Write([]byte("+"))
+	wait("zoom", func(s string) bool { return strings.Contains(s, " · 125%") })
+	tty.Write([]byte("\x1b[C"))
+	wait("pan", func(s string) bool { return regexp.MustCompile(`x=[1-9][0-9]*`).MatchString(s) })
+	if countRenders() != 1 {
+		t.Fatal("image controls triggered a build")
+	}
+	if strings.Count(snapshot(), "a=t,f=100") != initialUploads {
+		t.Fatal("zoom/pan reuploaded unchanged source PNG")
+	}
+	if err := pty.Setsize(tty, &pty.Winsize{Rows: 30, Cols: 90}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if countRenders() != 1 {
+		t.Fatal("resize triggered a build")
+	}
+	original, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(source, append(original, []byte("// source edit\n")...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	wait("live fullscreen refresh", func(s string) bool { return countRenders() == 2 && strings.Count(s, "a=t,f=100") > initialUploads })
+	if bytes.Equal(firstWeb, fetchWeb()) {
+		t.Fatal("fullscreen refresh did not update the existing web viewer")
+	}
+	tty.Write([]byte("\x1b"))
+	wait("return to TUI", func(s string) bool { return strings.Count(s, "Compose Preview Browser") >= 2 })
+	tty.Write([]byte("q"))
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	select {
+	case e := <-exited:
+		if e != nil {
+			text := snapshot()
+			if start := strings.Index(text, "WARNING: DATA RACE"); start >= 0 {
+				text = text[start:min(len(text), start+9000)]
+			} else if len(text) > 2500 {
+				text = text[len(text)-2500:]
+			}
+			t.Fatalf("%v\n%s", e, text)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("TUI did not exit")
+	}
+	<-stop
+	if !strings.Contains(snapshot(), "a=d,d=I,i=") {
+		t.Fatal("owned terminal image was not cleaned up")
+	}
+}
+func TestFullscreenAppProcess(t *testing.T) {
+	if os.Getenv("COMPOSE_TEST_FULLSCREEN") != "1" {
+		return
+	}
+	os.Args = []string{os.Args[0], os.Getenv("COMPOSE_TEST_PROJECT"), "--target", "@debug", "--renderer", "cli"}
+	main()
+	os.Exit(0)
+}
+func TestFullscreenAndroidProcess(t *testing.T) {
+	if os.Getenv("COMPOSE_TEST_FULLSCREEN") != "1" {
+		return
+	}
+	start := 0
+	for i, arg := range os.Args {
+		if arg == "--" {
+			start = i + 1
+			break
+		}
+	}
+	args := os.Args[start:]
+	if len(args) < 2 {
+		os.Exit(2)
+	}
+	fqn := "com.example.PreviewKt.SamplePreview"
+	if args[1] == "list" {
+		fmt.Printf(`{"success":true,"previews":[{"methodFqn":%q,"name":"Sample"}]}`, fqn)
+		os.Exit(0)
+	}
+	dir := ""
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "--output=") {
+			dir = strings.TrimPrefix(arg, "--output=")
+		}
+	}
+	if dir == "" {
+		os.Exit(3)
+	}
+	source, _ := os.ReadFile(os.Getenv("COMPOSE_TEST_SOURCE"))
+	sum := sha256.Sum256(source)
+	img := image.NewNRGBA(image.Rect(0, 0, 1280, 800))
+	draw.Draw(img, img.Bounds(), image.NewUniform(color.NRGBA{R: sum[0], G: sum[1], B: sum[2], A: 255}), image.Point{}, draw.Src)
+	file, err := os.Create(filepath.Join(dir, "Sample_0.png"))
+	if err != nil {
+		os.Exit(4)
+	}
+	if err = png.Encode(file, img); err != nil {
+		os.Exit(5)
+	}
+	file.Close()
+	log, _ := os.OpenFile(os.Getenv("COMPOSE_TEST_COUNTER"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	log.WriteString(strconv.Itoa(int(sum[0])) + "\n")
+	log.Close()
+	json.NewEncoder(os.Stdout).Encode(map[string]any{"success": true, "results": []any{map[string]any{"methodFqn": fqn, "previewId": fqn + "_Sample", "imagePath": file.Name()}}})
+	os.Exit(0)
+}
