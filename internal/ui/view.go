@@ -109,7 +109,8 @@ func (m Model) view() string {
 		topPanels = lipgloss.JoinHorizontal(lipgloss.Top, modBox, prevBox)
 	} else {
 		// Screenshot panel
-		previewContent, previewAge := m.currentPreviewScreenshot(rightW, contentH)
+		guidance := m.hqGuidance(rightW, max(0, contentH-1))
+		previewContent, previewAge := m.currentPreviewScreenshot(rightW, max(1, contentH-len(guidance)))
 		screenshotTitle := "Preview"
 		if m.capturing {
 			screenshotTitle = "Preview (rendering...)"
@@ -127,8 +128,10 @@ func (m Model) view() string {
 					screenshotTitle = "Preview (dirty · " + m.display.Backend().String() + ")"
 				}
 			}
+		} else if len(guidance) > 0 {
+			previewContent = warningStyle.Render(strings.Join(guidance, "\n")) + "\n" + previewContent
 		} else {
-			previewContent += "\n" + helpStyle.Render("  w for HD preview in browser")
+			previewContent += "\n" + helpStyle.Render("  --web for HQ previews in browser")
 		}
 		screenshotBox := panel.Box(3, screenshotTitle, previewContent, rightW, contentH, false)
 		topPanels = lipgloss.JoinHorizontal(lipgloss.Top, modBox, prevBox, screenshotBox)

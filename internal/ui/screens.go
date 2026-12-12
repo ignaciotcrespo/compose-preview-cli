@@ -145,7 +145,10 @@ func (m *Model) applyScreenOutput(output renderer.Output, options renderer.Scree
 // Use columns on wide terminals and rows on narrow ones, keeping every size
 // visible. Label rows and status/help rows are outside graphics rectangles.
 func (m Model) screenBounds() []image.Rectangle {
-	width, height := max(1, m.width-1), max(1, m.height-4)
+	width := max(1, m.width-1)
+	guidance := m.hqGuidance(width, max(0, m.height-10))
+	top := 2 + len(guidance)
+	height := max(1, m.height-2-top)
 	columns := 3
 	if width < 100 && height >= 18 {
 		columns = 1
@@ -153,8 +156,8 @@ func (m Model) screenBounds() []image.Rectangle {
 	rows := (len(renderer.ScreenSizes) + columns - 1) / columns
 	var bounds []image.Rectangle
 	for i := range renderer.ScreenSizes {
-		x, y := (i%columns)*width/columns, 2+(i/columns)*height/rows
-		bounds = append(bounds, image.Rect(x, y, (i%columns+1)*width/columns-1, 2+(i/columns+1)*height/rows))
+		x, y := (i%columns)*width/columns, top+(i/columns)*height/rows
+		bounds = append(bounds, image.Rect(x, y, (i%columns+1)*width/columns-1, top+(i/columns+1)*height/rows))
 	}
 	return bounds
 }
@@ -263,6 +266,9 @@ func (m Model) screensView() string {
 	}
 	put(0, 0, width, " Screen sizes · "+s.preview.FunctionName)
 	put(0, 1, width, fmt.Sprintf(" Fonts: %.0f%% · b toggles big fonts (200%%)", s.options().FontScale*100))
+	for i, line := range m.hqGuidance(width, max(0, m.height-10)) {
+		put(0, 2+i, width, warningStyle.Render(line))
+	}
 	for i, area := range m.screenBounds() {
 		if s.canvasActive {
 			continue
@@ -276,7 +282,7 @@ func (m Model) screensView() string {
 			}
 			put(area.Min.X, area.Min.Y+1, area.Dx(), message)
 		} else if m.fullscreenBackend() == imgrender.GraphicsNone {
-			put(area.Min.X, area.Min.Y+1, area.Dx(), "Graphics disabled · w web")
+			put(area.Min.X, area.Min.Y+1, area.Dx(), "Graphics disabled · use --web")
 		} else if m.fullscreenBackend() == imgrender.GraphicsText {
 			for row, line := range strings.Split(strings.TrimSuffix(cell.thumbnail, "\n"), "\n") {
 				if row >= area.Dy()-1 {

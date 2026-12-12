@@ -103,7 +103,7 @@ Device-specific controls and behavior below apply to `--device` mode.
 │   :feature:map (0)   ││   LoginFormContentEmptyDarkPreview   ││   │           │     │
 │   :feature:settings  ││   LoginFormContentFilledDarkPreview  ││   └───────────┘     │
 │     (0)              ││   LoginFormContentLoadingDarkPreview ││                     │
-│                      ││                                      ││ w for HD preview    │
+│                      ││                                      ││ --web for HQ        │
 │                      ││                                      ││   in browser        │
 ╰──────────────────────╯╰──────────────────────────────────────╯╰─────────────────────╯
 ╭ Details ────────────────────────────────────────────────────────────────────────────╮
@@ -203,7 +203,7 @@ compose-preview --device --dismiss-dialog
 │     auth (30)│                          │   │  screenshot│  screenshot panel│
 │   :feature:  │                          │   └────────────┘                  │
 │     home (11)│                          │                                   │
-│   ...        │                          │ w for HD preview in browser       │
+│   ...        │                          │ --web for HQ previews in browser  │
 ├──────────────┴──────────────────────────┴────────────────────────────────────┤
 │ Details                                                                      │
 │ FQN: com.example.MainActivityKt.AppAndroidPreview                           │  details
@@ -284,6 +284,10 @@ Sizes and fonts are rendered by Compose through a temporary compiled-class overl
 At startup, the presenter probes Kitty graphics once with a 250 ms deadline and measures terminal cell pixels through OS geometry or terminal replies. Older iTerm2/WezTerm sessions can use the iTerm2 inline-image path when their cell-size response confirms the connection. The original PNG remains the source of truth. Kitty uploads are retained for placement, clipping, and zoom; the inline-image path crops losslessly when needed and delegates scaling to the terminal. Fit is scaled output; use fullscreen 1:1 for pixel inspection.
 
 Use `--graphics auto|kitty|iterm2|text|none` to select pane and fullscreen display independently of `--renderer`. `auto` is the default. `text` keeps half-block thumbnails; fullscreen labels this fallback explicitly. `1`, zoom, and pan explain when native graphics or measured pixel geometry is missing. `--graphics none` disables images in both views. Very small terminals show a compact message until there is room for the panes.
+
+When automatic detection cannot confirm native images, the pane, fullscreen, and screen-size views show a bold yellow `WARNING` recommending `--web` for HQ previews. The CLI keeps text thumbnails and never opens a browser or asks a modal question solely because detection failed. The warning waits for detection to finish, distinguishes tmux/screen connections, and stays hidden for explicit `--graphics text`/`none` choices or an active web viewer. A missed response means graphics were not confirmed in this session; it does not prove that the terminal lacks support.
+
+HQ terminal options include [iTerm2](https://iterm2.com/documentation-images.html) on macOS, [Kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol/) and [Ghostty](https://ghostty.org/docs/features) on macOS/Linux, and [WezTerm](https://wezterm.org/imgcat.html), including Windows. Recommendations in the TUI match the current platform; `--web` provides the same original images without terminal graphics support.
 
 Windows input and cell-count resizing use the shared VT input path; terminals without a supported image protocol use text or the existing web/PNG viewer. SIXEL is not implemented. Automatic mode stays on text inside tmux/screen; forcing a native protocol requires a compatible passthrough configuration. SSH uses image bytes rather than remote file paths. The web terminal uses text while its existing image panel receives the full PNG. Owned Kitty image data is released when its image becomes invalid or hidden, and on application shutdown.
 

@@ -74,6 +74,7 @@ type Display struct {
 	hasUpload                                                         bool
 	imageID                                                           uint32
 	frameSerial                                                       uint64
+	probeDone                                                         bool
 	err                                                               error
 	slots                                                             []*Display
 }
@@ -110,6 +111,21 @@ func (d *Display) Fd() uintptr {
 func (d *Display) Read(p []byte) (int, error) { return 0, io.EOF }
 func (d *Display) Name() string               { return "compose-preview display" }
 func (d *Display) Backend() GraphicsMode      { d.mu.Lock(); defer d.mu.Unlock(); return d.backend }
+
+// HQFallbackReason is guidance for an automatic probe that could not confirm
+// native images in this session. A timeout is not proof that the terminal lacks
+// support. Explicit graphics choices and redirected/embedded output stay quiet.
+func (d *Display) HQFallbackReason() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.mode != GraphicsAuto || !d.tty || !d.probeDone || d.native() || os.Getenv("COMPOSE_PREVIEW_ELECTRON") == "1" {
+		return ""
+	}
+	if d.mux {
+		return "HQ graphics not confirmed through tmux/screen."
+	}
+	return "HQ images not detected in this session."
+}
 
 // iTerm2 can advertise Kitty as well as OSC 1337. Use one canvas for a grid on
 // either transport; individual native placements are unreliable there.
@@ -551,6 +567,7 @@ func (d *Display) FinishProbe() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.probing = false
+	d.probeDone = true
 	if d.mode == GraphicsAuto && d.backend == GraphicsText && d.legacyConfirmed {
 		d.backend = GraphicsITerm
 	}

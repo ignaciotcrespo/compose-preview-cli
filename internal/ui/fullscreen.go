@@ -56,7 +56,8 @@ func (m *Model) closeFullscreen() tea.Cmd {
 }
 
 func (m *Model) fullscreenGeometry() imgrender.Geometry {
-	g := imgrender.Geometry{Columns: max(1, m.width-1), Rows: max(1, m.height-3)}
+	guidance := m.hqGuidance(max(1, m.width-1), max(0, m.height-4))
+	g := imgrender.Geometry{Columns: max(1, m.width-1), Rows: max(1, m.height-3-len(guidance))}
 	if m.display != nil {
 		measured := m.display.Geometry()
 		g.CellWidth = measured.CellWidth
@@ -160,7 +161,7 @@ func (m *Model) updateFullscreen(msg tea.Msg) (bool, tea.Cmd) {
 			g := m.fullscreenGeometry()
 			backend := m.fullscreenBackend()
 			if !g.PixelsKnown() || backend == imgrender.GraphicsText || backend == imgrender.GraphicsNone {
-				f.notice = "Pixel inspection needs native graphics and measured cell size; 0 fits, w opens web"
+				f.notice = "Pixel inspection needs native graphics and measured cell size; 0 fits, use --web for HQ"
 				return true, nil
 			}
 			if f.size.X == 0 {
@@ -246,11 +247,14 @@ func (m Model) fullscreenView() string {
 	if visible && m.fullscreenBackend() == imgrender.GraphicsText {
 		text := f.thumbnail
 		for i, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
-			if i >= height-3 {
+			if i >= g.Rows {
 				break
 			}
 			rows[i+1] = line
 		}
+	}
+	for i, line := range m.hqGuidance(width, max(0, m.height-4)) {
+		rows[1+g.Rows+i] = " " + warningStyle.Render(line)
 	}
 	status := m.statusMsg
 	if m.capturing {
@@ -263,7 +267,7 @@ func (m Model) fullscreenView() string {
 		status = "Updated " + f.updated.Format("15:04:05.000")
 	}
 	if m.display != nil && m.display.Err() != nil {
-		status = "Terminal graphics error: " + m.display.Err().Error() + " · w opens web"
+		status = "Terminal graphics error: " + m.display.Err().Error() + " · use --web"
 	}
 	rows[height-2] = " " + strings.ReplaceAll(status, "\n", " ")
 	rows[height-1] = " 0 fit · 1 1:1 · +/- zoom · arrows pan · n/p preview · s sizes · r render · w web · esc back"
