@@ -98,6 +98,12 @@ func (c *Cache) Get(key string) *Entry {
 	return &Entry{PNGData: data, CapturedAt: info.ModTime()}
 }
 
+// Has is used for list markers without repeatedly loading full PNGs on redraw.
+func (c *Cache) Has(key string) bool {
+	info, err := os.Stat(c.path(key))
+	return err == nil && info.Mode().IsRegular()
+}
+
 // Put only stores an image. Selection publication is separate so background
 // renders can never change the preview currently displayed by the browser.
 func (c *Cache) Put(key string, data []byte) error { return atomicWrite(c.path(key), data) }

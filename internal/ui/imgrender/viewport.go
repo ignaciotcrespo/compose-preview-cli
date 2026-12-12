@@ -26,6 +26,19 @@ type Layout struct {
 	Scale                      float64
 }
 
+// LayoutIn fits a viewport inside an absolute terminal-cell rectangle. Image
+// placement and cleanup use the same bounds as the text pane around it.
+func (v Viewport) LayoutIn(source image.Point, g Geometry, bounds image.Rectangle) Layout {
+	if bounds.Empty() {
+		return Layout{}
+	}
+	g.Columns, g.Rows = bounds.Dx(), bounds.Dy()
+	l := v.Layout(source, g)
+	l.Column += bounds.Min.X
+	l.Row += bounds.Min.Y - 1
+	return l
+}
+
 func (v Viewport) Layout(source image.Point, g Geometry) Layout {
 	if source.X < 1 || source.Y < 1 || g.Columns < 1 || g.Rows < 1 {
 		return Layout{}

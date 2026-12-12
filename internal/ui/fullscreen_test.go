@@ -118,9 +118,8 @@ func TestFullscreenTextFallbackAndInputDoNotExitSilently(t *testing.T) {
 	if m.fullscreen == nil || !strings.Contains(m.View(), "Pixel inspection needs") {
 		t.Fatal("unsupported 1:1 mode silently exited")
 	}
-	epoch := m.fullscreen.epoch
 	m.closeFullscreen()
-	updated, cmd := m.Update(fullscreenTickMsg{epoch: epoch})
+	updated, cmd := m.Update(displayTickMsg{})
 	*m = updated.(Model)
 	if cmd != nil || m.fullscreen != nil {
 		t.Fatal("closed viewer kept ticking")

@@ -1,7 +1,10 @@
 package panel
 
 import (
+	"fmt"
+
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/types"
 	"github.com/ignaciotcrespo/tui-framework"
@@ -34,6 +37,11 @@ type BoxOpts = tui.BoxOpts
 // Box renders a bordered panel with a numbered title.
 func Box(num int, title, content string, width, height int, active bool, opts ...BoxOpts) string {
 	syncStyles()
+	overhead := 2
+	if num > 0 {
+		overhead = len(fmt.Sprintf(" %d  ", num))
+	}
+	title = ansi.Truncate(title, max(0, width-overhead), "…")
 	return tui.Box(num, title, content, width, height, active, opts...)
 }
 

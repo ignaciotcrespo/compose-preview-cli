@@ -68,7 +68,7 @@ Requires the official Android CLI with preview list/render support.
   --experimental-session  Alias for --renderer session
   --session-stdio         Persistent JSONL frontend for automation (auto fallback)
   --graphics auto|kitty|iterm2|text|none
-                          Fullscreen image display (independent of renderer)
+                          Pane/fullscreen image display (independent of renderer)
   --device                Use the legacy ADB backend instead
   --web                   Open the TUI and HD preview in a browser
   --port 9999             Web server port

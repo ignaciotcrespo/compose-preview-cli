@@ -5,17 +5,30 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/types"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/ui/panel"
 )
 
 func (m Model) View() string {
+	view := m.view()
+	if m.display != nil {
+		return m.display.FrameMarker() + view
+	}
+	return view
+}
+
+func (m Model) view() string {
 	if m.fullscreen != nil {
 		return m.fullscreenView()
 	}
 	if m.width == 0 {
 		return "Loading..."
+	}
+	dims := m.mainLayout()
+	if !dims.valid {
+		return ansi.Truncate("Enlarge terminal · f fullscreen · w web", max(1, m.width-1), "")
 	}
 
 	// Search bar (always visible)
@@ -71,21 +84,8 @@ func (m Model) View() string {
 
 	// Calculate panel dimensions
 	// Layout: header(1) + search(1) + panels(contentH+2) + details(detailH+2) + status(1) + help(1) = height
-	detailH := 3
-	contentH := m.height - detailH - 8
-
-	var leftW, midW, rightW int
-	if m.electronMode {
-		// 2-panel layout: browser shows the HD screenshot
-		leftW = m.width / 4
-		midW = m.width - leftW - 4
-		rightW = 0
-	} else {
-		// 3-panel layout: modules(1/5) | previews(2/5) | screenshot(2/5)
-		leftW = m.width / 5
-		midW = (m.width - leftW - 6) / 2
-		rightW = m.width - leftW - midW - 6
-	}
+	detailH, contentH := dims.details, dims.content
+	leftW, midW, rightW := dims.left, dims.middle, dims.right
 
 	// Modules panel
 	modFocused := m.state.Focus == types.PanelModules
@@ -116,7 +116,14 @@ func (m Model) View() string {
 		if previewContent == "" {
 			previewContent = statusBarStyle.Render("  No screenshot\n  s to capture\n  enter auto-captures")
 		}
-		previewContent += "\n" + helpStyle.Render("  w for HD preview in browser")
+		if m.nativePane() && m.paneVisible() {
+			previewContent = strings.Repeat("\n", max(0, contentH-1)) + helpStyle.Render(" f fullscreen · w web")
+			if !m.paneImage.updated.IsZero() {
+				screenshotTitle = "Preview (" + m.display.Backend().String() + ")"
+			}
+		} else {
+			previewContent += "\n" + helpStyle.Render("  w for HD preview in browser")
+		}
 		screenshotBox := panel.Box(3, screenshotTitle, previewContent, rightW, contentH, false)
 		topPanels = lipgloss.JoinHorizontal(lipgloss.Top, modBox, prevBox, screenshotBox)
 	}
@@ -128,24 +135,24 @@ func (m Model) View() string {
 	// Record panel regions for mouse
 	leftColW := leftW + 2
 	m.panelRegions[types.PanelModules] = panel.Region{X: 0, Y: 0, W: leftColW, H: contentH + 2}
-	m.panelRegions[types.PanelPreviews] = panel.Region{X: leftColW, Y: 0, W: rightW + 2, H: contentH + 2}
+	m.panelRegions[types.PanelPreviews] = panel.Region{X: leftColW, Y: 0, W: midW + 2, H: contentH + 2}
 	m.panelRegions[types.PanelDetails] = panel.Region{X: 0, Y: contentH + 2, W: m.width, H: detailH + 2}
 
 	// Build layout
 	var parts []string
-	parts = append(parts, header)
-	parts = append(parts, searchBar)
+	parts = append(parts, ansi.Truncate(header, m.width, ""))
+	parts = append(parts, ansi.Truncate(searchBar, m.width, ""))
 	parts = append(parts, topPanels)
 	parts = append(parts, detailBox)
 	if statusLine != "" {
-		parts = append(parts, statusLine)
+		parts = append(parts, ansi.Truncate(strings.ReplaceAll(statusLine, "\n", " "), m.width, ""))
 	} else {
 		parts = append(parts, "") // keep layout stable
 	}
 	if m.prompt.Active() {
 		parts = append(parts, m.prompt.Render())
 	}
-	parts = append(parts, m.renderHelp())
+	parts = append(parts, ansi.Truncate(m.renderHelp(), m.width, ""))
 	layout := lipgloss.JoinVertical(lipgloss.Left, parts...)
 
 	// Overlay device picker modal if active

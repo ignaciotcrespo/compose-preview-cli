@@ -1,12 +1,8 @@
 package ui
 
 import (
-	"bytes"
 	"fmt"
-	"image"
-	"image/png"
 	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -14,41 +10,26 @@ import (
 )
 
 type fullscreenState struct {
+	previewImage
 	viewport                        imgrender.Viewport
-	imageKey                        string
-	data                            []byte
-	size                            image.Point
-	hash                            [32]byte
-	updated                         time.Time
 	notice                          string
-	epoch                           uint64
-	geometryPoll                    int
 	thumbnail                       string
 	thumbnailHash                   [32]byte
 	thumbnailLayout                 imgrender.Layout
 	thumbnailWidth, thumbnailHeight int
 }
-type fullscreenTickMsg struct{ epoch uint64 }
-type fullscreenProbeDoneMsg struct{}
 
 func (m *Model) fullscreenPreview() tea.Cmd {
 	if _, ok := m.selectedPreview(); !ok {
 		m.errorMsg = "No preview selected"
 		return nil
 	}
-	m.fullscreenEpoch++
-	m.fullscreen = &fullscreenState{viewport: imgrender.NewViewport(), epoch: m.fullscreenEpoch}
+	m.fullscreen = &fullscreenState{previewImage: m.paneImage, viewport: imgrender.NewViewport()}
 	var render tea.Cmd
-	if p, ok := m.selectedPreview(); ok && m.screenshotCache.Get(p.CacheKey()) == nil && !m.capturing {
+	if p, ok := m.selectedPreview(); ok && !m.screenshotCache.Has(p.CacheKey()) && !m.capturing {
 		render = m.startFullscreenRender()
 	}
-	probe := func() tea.Msg {
-		if m.display != nil {
-			m.display.Probe()
-		}
-		return nil
-	}
-	return tea.Batch(tea.ClearScreen, render, probe, tea.Tick(250*time.Millisecond, func(time.Time) tea.Msg { return fullscreenProbeDoneMsg{} }), fullscreenTick(m.fullscreenEpoch))
+	return render
 }
 func (m *Model) startFullscreenRender() tea.Cmd {
 	if m.host {
@@ -66,16 +47,14 @@ func (m *Model) startFullscreenRender() tea.Cmd {
 	}
 	return cmd
 }
-func fullscreenTick(epoch uint64) tea.Cmd {
-	return tea.Tick(33*time.Millisecond, func(time.Time) tea.Msg { return fullscreenTickMsg{epoch} })
-}
 func (m *Model) closeFullscreen() tea.Cmd {
-	m.fullscreen = nil
-	if m.display != nil {
-		m.display.SetFrame(imgrender.Frame{})
+	if m.fullscreen != nil {
+		m.paneImage = m.fullscreen.previewImage
 	}
-	return tea.ClearScreen
+	m.fullscreen = nil
+	return nil
 }
+
 func (m *Model) fullscreenGeometry() imgrender.Geometry {
 	g := imgrender.Geometry{Columns: max(1, m.width-1), Rows: max(1, m.height-3)}
 	if m.display != nil {
@@ -93,35 +72,15 @@ func (m *Model) fullscreenBackend() imgrender.GraphicsMode {
 }
 func (m *Model) syncFullscreen(force bool) {
 	if m.fullscreen == nil {
-		if m.display != nil {
-			m.display.SetFrame(imgrender.Frame{})
-		}
 		return
 	}
 	f := m.fullscreen
-	p, ok := m.selectedPreview()
-	if !ok {
-		f.data = nil
-		f.imageKey = ""
-	} else {
-		key := p.CacheKey() + ":" + m.sourceFingerprint
-		if force || key != f.imageKey {
-			f.imageKey = key
-			f.data = nil
-			f.size = image.Point{}
-			if entry := m.screenshotCache.Get(p.CacheKey()); entry != nil {
-				config, err := png.DecodeConfig(bytes.NewReader(entry.PNGData))
-				if err != nil {
-					f.notice = "Invalid preview: " + err.Error()
-				} else {
-					f.data = entry.PNGData
-					f.size = image.Pt(config.Width, config.Height)
-					f.hash = imgrender.FrameHash(f.data)
-					f.updated = entry.CapturedAt
-				}
-			}
-		}
+	f.previewImage.load(m, force)
+	if f.imageError != "" {
+		f.notice = f.imageError
 	}
+	p, ok := m.selectedPreview()
+
 	g := m.fullscreenGeometry()
 	if f.size.X > 0 {
 		f.viewport.Clamp(f.size, g)
@@ -147,37 +106,6 @@ func (m *Model) syncFullscreen(force bool) {
 	}
 }
 func (m *Model) updateFullscreen(msg tea.Msg) (bool, tea.Cmd) {
-	switch msg := msg.(type) {
-	case imgrender.TerminalReply:
-		if m.display != nil {
-			m.display.AcceptReply(msg)
-		}
-		return true, nil
-	case fullscreenProbeDoneMsg:
-		if m.display != nil {
-			m.display.FinishProbe()
-		}
-		return true, nil
-	case fullscreenTickMsg:
-		if m.fullscreen == nil || msg.epoch != m.fullscreen.epoch {
-			return true, nil
-		}
-		if m.display != nil {
-			m.fullscreen.geometryPoll++
-			g := imgrender.TerminalGeometry(m.display)
-			if g.Columns != m.width || g.Rows != m.height {
-				m.width = g.Columns
-				m.height = g.Rows
-				m.display.ObserveGeometry(g)
-				m.display.QueryGeometry()
-			}
-			if m.fullscreen.geometryPoll%30 == 0 {
-				m.display.QueryGeometry()
-			}
-			m.display.Present()
-		}
-		return true, fullscreenTick(msg.epoch)
-	}
 	if m.fullscreen == nil {
 		return false, nil
 	}
@@ -214,7 +142,7 @@ func (m *Model) updateFullscreen(msg tea.Msg) (bool, tea.Cmd) {
 				f.viewport = imgrender.NewViewport()
 				f.imageKey = ""
 				m.errorMsg = ""
-				if m.screenshotCache.Get(previews[next].CacheKey()) == nil {
+				if !m.screenshotCache.Has(previews[next].CacheKey()) {
 					return true, m.startFullscreenRender()
 				}
 			}

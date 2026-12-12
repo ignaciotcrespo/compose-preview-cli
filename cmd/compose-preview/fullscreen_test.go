@@ -28,7 +28,7 @@ import (
 
 // Real PTY integration: the fake Android executable produces deterministic PNGs
 // from source contents. No SDK, private sample project or emulator is required.
-func TestManagedFullscreenPTY(t *testing.T) {
+func TestManagedPaneAndFullscreenPTY(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix PTY harness; Windows is cross-compiled separately")
 	}
@@ -118,15 +118,37 @@ func TestManagedFullscreenPTY(t *testing.T) {
 		t.Fatalf("timeout waiting for %s: %q", label, text)
 	}
 	countRenders := func() int { data, _ := os.ReadFile(counter); return strings.Count(string(data), "\n") }
+	placement := regexp.MustCompile(`\x1b\[([0-9]+);([0-9]+)H\x1b_Ga=p,[^\x1b]*,c=([0-9]+),r=([0-9]+)\x1b\\`)
+	panePlaced := func(output string, bounds image.Rectangle) bool {
+		matches := placement.FindAllStringSubmatch(output, -1)
+		if len(matches) == 0 {
+			return false
+		}
+		for _, match := range matches {
+			row, _ := strconv.Atoi(match[1])
+			col, _ := strconv.Atoi(match[2])
+			cols, _ := strconv.Atoi(match[3])
+			rows, _ := strconv.Atoi(match[4])
+			if !image.Rect(col-1, row-1, col-1+cols, row-1+rows).In(bounds) {
+				return false
+			}
+		}
+		return true
+	}
 	wait("TUI", func(s string) bool { return strings.Contains(s, "Compose Preview Browser") })
-	tty.Write([]byte("f"))
-	wait("native image", func(s string) bool {
-		return strings.Contains(s, "a=t,f=100") && strings.Contains(s, " · kitty · fit")
+	tty.Write([]byte("\r"))
+	wait("native pane image", func(s string) bool {
+		return strings.Contains(s, "Preview (kitty)") && panePlaced(s, image.Rect(74, 3, 119, 31))
 	})
 	if countRenders() != 1 {
-		t.Fatalf("fullscreen did not render exactly once: %d", countRenders())
+		t.Fatalf("pane did not render exactly once: %d", countRenders())
 	}
 	initialUploads := strings.Count(snapshot(), "a=t,f=100")
+	tty.Write([]byte("f"))
+	wait("fullscreen image", func(s string) bool { return strings.Contains(s, " · kitty · fit") })
+	if strings.Count(snapshot(), "a=t,f=100") != initialUploads {
+		t.Fatal("opening fullscreen reuploaded the pane image")
+	}
 	viewer := server.New(0, exe, root, server.Options{SharedDir: filepath.Join(base, "viewer"), ViewerOnly: true})
 	if _, err := viewer.Start(); err != nil {
 		t.Fatal(err)
@@ -176,8 +198,32 @@ func TestManagedFullscreenPTY(t *testing.T) {
 	if bytes.Equal(firstWeb, fetchWeb()) {
 		t.Fatal("fullscreen refresh did not update the existing web viewer")
 	}
+	returnOffset := len(snapshot())
+	returnUploads := strings.Count(snapshot(), "a=t,f=100")
 	tty.Write([]byte("\x1b"))
-	wait("return to TUI", func(s string) bool { return strings.Count(s, "Compose Preview Browser") >= 2 })
+	wait("return to native pane", func(s string) bool {
+		return panePlaced(s[returnOffset:], image.Rect(56, 3, 89, 21))
+	})
+	if strings.Count(snapshot(), "a=t,f=100") != returnUploads || countRenders() != 2 {
+		t.Fatal("returning to the pane rebuilt or reuploaded the preview")
+	}
+	// Resizing in the main TUI must move its graphics into the new pane,
+	// without using fullscreen coordinates or running another render.
+	resizeOffset := len(snapshot())
+	if err := pty.Setsize(tty, &pty.Winsize{Rows: 40, Cols: 120}); err != nil {
+		t.Fatal(err)
+	}
+	wait("pane resize", func(s string) bool { return panePlaced(s[resizeOffset:], image.Rect(74, 3, 119, 31)) })
+	secondWeb := fetchWeb()
+	if err := os.WriteFile(source, append(original, []byte("// pane source edit\n")...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	wait("live pane refresh", func(s string) bool {
+		return countRenders() == 3 && strings.Count(s, "a=t,f=100") > returnUploads
+	})
+	if bytes.Equal(secondWeb, fetchWeb()) {
+		t.Fatal("pane refresh did not update the existing web viewer")
+	}
 	tty.Write([]byte("q"))
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
@@ -198,6 +244,9 @@ func TestManagedFullscreenPTY(t *testing.T) {
 	<-stop
 	if !strings.Contains(snapshot(), "a=d,d=I,i=") {
 		t.Fatal("owned terminal image was not cleaned up")
+	}
+	if strings.Contains(snapshot(), "compose-preview-frame=") {
+		t.Fatal("internal layout synchronization marker reached the terminal")
 	}
 }
 func TestFullscreenAppProcess(t *testing.T) {

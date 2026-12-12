@@ -72,6 +72,7 @@ type Display struct {
 	uploaded                                                          [32]byte
 	hasUpload                                                         bool
 	imageID                                                           uint32
+	frameSerial                                                       uint64
 	err                                                               error
 }
 
@@ -207,13 +208,29 @@ func (d *Display) SetFrame(f Frame) bool {
 	defer d.mu.Unlock()
 	old := d.frame
 	changed := old.Active != f.Active || old.Hash != f.Hash || old.Layout != f.Layout || (len(old.PNG) == 0) != (len(f.PNG) == 0)
-	if old.Active != f.Active || old.Layout.Columns != f.Layout.Columns || old.Layout.Rows != f.Layout.Rows || old.Layout.Row != f.Layout.Row {
+	if changed {
+		d.frameSerial++
 		d.ready = false
 	}
 	d.frame = f
 	d.dirty = d.dirty || changed
 	return changed
 }
+
+// FrameMarker travels through the text renderer but is removed by Write before
+// reaching the terminal. It pairs a graphics placement with its text layout,
+// even when an older text frame is flushed concurrently with Model.Update.
+func (d *Display) FrameMarker() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.native() {
+		return ""
+	}
+	return fmt.Sprintf("\x1b]777;compose-preview-frame=%d\x07", d.frameSerial)
+}
+
+var frameMarker = regexp.MustCompile(`\x1b\]777;compose-preview-frame=([0-9]+)\x07`)
+
 func (d *Display) native() bool { return d.backend == GraphicsKitty || d.backend == GraphicsITerm }
 func (d *Display) deleteImage() string {
 	if d.hasUpload {
@@ -225,8 +242,21 @@ func (d *Display) deleteImage() string {
 func (d *Display) Write(p []byte) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	inputLength := len(p)
+	if markers := frameMarker.FindAllSubmatch(p, -1); len(markers) > 0 {
+		serial, _ := strconv.ParseUint(string(markers[len(markers)-1][1]), 10, 64)
+		d.ready = serial == d.frameSerial
+		p = frameMarker.ReplaceAll(p, nil)
+	}
 	// Terminal shutdown must never repaint an image onto the restored main screen.
 	exiting := bytes.Contains(p, []byte("\x1b[?1049l"))
+	// Erase a moved inline image before repainting text. Its old rectangle can
+	// contain neighboring panes after a fullscreen/pane transition or resize.
+	if d.visible && d.backend == GraphicsITerm && d.painted != d.frame.Layout {
+		if err := d.clear(); err != nil {
+			return 0, err
+		}
+	}
 	if exiting || !d.frame.Active || len(d.frame.PNG) == 0 {
 		if err := d.clear(); err != nil {
 			return 0, err
@@ -239,14 +269,13 @@ func (d *Display) Write(p []byte) (int, error) {
 	if err != nil {
 		return n, err
 	}
-	d.ready = true
-	if d.closed || !d.frame.Active || len(d.frame.PNG) == 0 || !d.native() {
-		return n, nil
-	}
 	// A terminal clear can evict image data as well as placements.
 	if bytes.Contains(p, []byte("\x1b[2J")) {
 		d.hasUpload = false
 		d.dirty = true
+	}
+	if d.closed || !d.frame.Active || len(d.frame.PNG) == 0 || !d.native() || !d.ready {
+		return inputLength, nil
 	}
 	if d.backend == GraphicsKitty {
 		err = d.drawKitty()
@@ -260,7 +289,7 @@ func (d *Display) Write(p []byte) (int, error) {
 	d.dirty = false
 	d.visible = true
 	d.painted = d.frame.Layout
-	return n, nil
+	return inputLength, nil
 }
 func (d *Display) drawKitty() error {
 	var b strings.Builder
@@ -364,7 +393,7 @@ func (d *Display) eraseCanvas() string {
 	var b strings.Builder
 	b.WriteString("\x1b7")
 	for row := d.painted.Row; row < d.painted.Row+d.painted.Rows; row++ {
-		b.WriteString(fmt.Sprintf("\x1b[%d;1H\x1b[2K", row+1))
+		b.WriteString(fmt.Sprintf("\x1b[%d;%dH\x1b[%dX", row+1, d.painted.Column+1, d.painted.Columns))
 	}
 	b.WriteString("\x1b8")
 	return b.String()
@@ -380,7 +409,7 @@ func (d *Display) clear() error {
 }
 
 // Present flushes a changed frame even if its text labels were unchanged. The
-// first frame waits for the text renderer to establish the fullscreen canvas.
+// frame waits for the text renderer to establish the matching canvas.
 func (d *Display) Present() {
 	d.mu.Lock()
 	defer d.mu.Unlock()

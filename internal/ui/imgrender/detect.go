@@ -10,8 +10,8 @@ import (
 //  1. Create a new file (e.g., protocol_foo.go) implementing Protocol
 //  2. Add detection logic here
 //
-// The normal three-panel TUI uses text thumbnails. Managed fullscreen uses a
-// separate Display so native image sequences bypass the text layout engine.
+// Managed pane and fullscreen graphics use Display so native image sequences
+// bypass the text layout engine. This renderer supplies their text fallback.
 func detect() Protocol {
 	return &halfBlockProtocol{}
 }

@@ -102,7 +102,8 @@ type Model struct {
 	hostRendered      bool
 	discovering       bool
 	fullscreen        *fullscreenState
-	fullscreenEpoch   uint64
+	paneImage         previewImage
+	displayPoll       int
 	display           *imgrender.Display
 
 	state controller.State
@@ -290,9 +291,9 @@ type scanCompleteMsg struct {
 func (m Model) Init() tea.Cmd {
 	m.publishSelection()
 	if m.host {
-		return m.watchInputs()
+		return tea.Batch(m.watchInputs(), m.startDisplay())
 	}
-	return nil
+	return m.startDisplay()
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -301,7 +302,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model := next.(Model)
 	_, hostResult := msg.(hostRenderMsg)
 	_, deviceResult := msg.(screenshotMsg)
-	model.syncFullscreen(hostResult || deviceResult)
+	model.syncPresentation(hostResult || deviceResult)
 	if before != model.selectionKey() {
 		model.publishSelection()
 	}
@@ -309,6 +310,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if handled, cmd := m.updateDisplay(msg); handled {
+		return m, cmd
+	}
 	if handled, cmd := m.updateFullscreen(msg); handled {
 		return m, cmd
 	}
@@ -327,9 +331,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			g.Columns = msg.Width
 			g.Rows = msg.Height
 			m.display.ObserveGeometry(g)
-			if m.fullscreen != nil {
-				return m, func() tea.Msg { m.display.QueryGeometry(); return nil }
-			}
+			return m, func() tea.Msg { m.display.QueryGeometry(); return nil }
 		}
 		return m, nil
 
@@ -1131,6 +1133,19 @@ func (m Model) currentPreviewScreenshot(width, height int) (string, string) {
 	if errMsg, ok := m.previewErrors[fqn]; ok {
 		wrapped := wordWrap(errMsg, width-4)
 		return errorStyle.Render("  Preview failed:\n\n" + wrapped), ""
+	}
+	if m.display != nil && m.display.Backend() == imgrender.GraphicsNone {
+		return "  Image display disabled", ""
+	}
+	if m.nativePane() {
+		if m.paneImage.imageError != "" {
+			return "  " + m.paneImage.imageError, ""
+		}
+		if len(m.paneImage.data) == 0 {
+			return "  No screenshot (enter to render)", ""
+		}
+		entry := screenshot.Entry{CapturedAt: m.paneImage.updated}
+		return "", "cached " + entry.Age()
 	}
 
 	entry := m.screenshotCache.Get(previews[m.state.PreviewSel].CacheKey())

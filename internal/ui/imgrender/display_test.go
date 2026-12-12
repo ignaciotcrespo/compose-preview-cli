@@ -32,7 +32,7 @@ func TestKittyPresenterRetainsOriginalPNGAndOwnsImageLifecycle(t *testing.T) {
 	g := Geometry{Columns: 80, Rows: 25, CellWidth: 10, CellHeight: 20}
 	f := Frame{Active: true, PNG: data, Hash: FrameHash(data), Layout: v.Layout(image.Pt(900, 700), g)}
 	d.SetFrame(f)
-	d.Write([]byte("text frame"))
+	d.Write([]byte(d.FrameMarker() + "text frame"))
 	first := out.String()
 	chunks := regexp.MustCompile("\\x1b_G([^;]+);([^\\x1b]*)\\x1b\\\\").FindAllStringSubmatch(first, -1)
 	var encoded string
@@ -49,7 +49,7 @@ func TestKittyPresenterRetainsOriginalPNGAndOwnsImageLifecycle(t *testing.T) {
 	v.Zoom(2, image.Pt(900, 700), g)
 	f.Layout = v.Layout(image.Pt(900, 700), g)
 	d.SetFrame(f)
-	d.Write([]byte("zoom frame"))
+	d.Write([]byte(d.FrameMarker() + "zoom frame"))
 	if strings.Contains(out.String(), "a=t") || !strings.Contains(out.String(), "a=p,i=1234,p=1") {
 		t.Fatal("zoom reuploaded pixels or lost owned placement")
 	}
@@ -57,14 +57,14 @@ func TestKittyPresenterRetainsOriginalPNGAndOwnsImageLifecycle(t *testing.T) {
 	v = Viewport{Scale: 1}
 	f.Layout = v.Layout(image.Pt(900, 700), g)
 	d.SetFrame(f)
-	d.Write([]byte("1:1"))
+	d.Write([]byte(d.FrameMarker() + "1:1"))
 	placement := regexp.MustCompile(`a=p[^;]+`).FindString(out.String())
 	if strings.Contains(placement, ",c=") || strings.Contains(placement, ",r=") {
 		t.Fatal("1:1 inspection scales the source pixels")
 	}
 	out.Reset()
 	d.SetFrame(Frame{})
-	d.Write([]byte("normal TUI"))
+	d.Write([]byte(d.FrameMarker() + "normal TUI"))
 	d.Close()
 	if strings.Count(out.String(), "a=d,d=I,i=1234") != 1 || strings.Contains(out.String(), "d=A") {
 		t.Fatal("cleanup did not target exactly the owned image")
@@ -75,7 +75,7 @@ func TestPresenterClearsObsoleteFramesAndDoesNotRepaintAfterExit(t *testing.T) {
 	d := testDisplay(&out, GraphicsKitty)
 	data := testPNG(t, 20, 10)
 	d.SetFrame(Frame{Active: true, PNG: data, Hash: FrameHash(data), Layout: NewViewport().Layout(image.Pt(20, 10), d.geometry)})
-	d.Write([]byte("fullscreen"))
+	d.Write([]byte(d.FrameMarker() + "fullscreen"))
 	out.Reset()
 	d.SetFrame(Frame{Active: true})
 	d.Present()
@@ -83,9 +83,9 @@ func TestPresenterClearsObsoleteFramesAndDoesNotRepaintAfterExit(t *testing.T) {
 		t.Fatal("stale source generation left graphics visible")
 	}
 	d.SetFrame(Frame{Active: true, PNG: data, Hash: FrameHash(data), Layout: NewViewport().Layout(image.Pt(20, 10), d.geometry)})
-	d.Write([]byte("latest"))
+	d.Write([]byte(d.FrameMarker() + "latest"))
 	out.Reset()
-	d.Write([]byte("\x1b[?1049l"))
+	d.Write([]byte(d.FrameMarker() + "\x1b[?1049l"))
 	d.Present()
 	if strings.Contains(out.String(), "a=p") || strings.Contains(out.String(), "a=t") {
 		t.Fatal("image painted onto restored shell")
@@ -96,7 +96,7 @@ func TestITermUsesDocumentedUnitsAndRetainsPNGWithoutCrop(t *testing.T) {
 	d := testDisplay(&out, GraphicsITerm)
 	data := testPNG(t, 20, 10)
 	d.SetFrame(Frame{Active: true, PNG: data, Hash: FrameHash(data), Layout: NewViewport().Layout(image.Pt(20, 10), d.geometry)})
-	d.Write([]byte("frame"))
+	d.Write([]byte(d.FrameMarker() + "frame"))
 	if !strings.Contains(out.String(), "width=20px;height=10px") || !strings.Contains(out.String(), base64.StdEncoding.EncodeToString(data)) {
 		t.Fatal("original PNG or physical pixel dimensions lost")
 	}
@@ -105,8 +105,8 @@ func TestITermUsesDocumentedUnitsAndRetainsPNGWithoutCrop(t *testing.T) {
 	}
 	out.Reset()
 	d.SetFrame(Frame{})
-	d.Write([]byte("back"))
-	if !strings.Contains(out.String(), "\x1b[2K") {
+	d.Write([]byte(d.FrameMarker() + "back"))
+	if !strings.Contains(out.String(), "X") {
 		t.Fatal("old inline image area was not erased")
 	}
 }
@@ -224,5 +224,93 @@ func TestViewportFitNativeZoomPanAndResize(t *testing.T) {
 	unknown := NewViewport().Layout(size, Geometry{Columns: 80, Rows: 20})
 	if unknown.PixelWidth != 0 || unknown.Source.Max != size {
 		t.Fatal("missing pixel geometry was invented")
+	}
+}
+
+func TestPresenterPaneRectanglesAndFullscreenReuse(t *testing.T) {
+	var out bytes.Buffer
+	d := testDisplay(&out, GraphicsKitty)
+	data := testPNG(t, 900, 700)
+	g := d.geometry
+	pane := image.Rect(65, 3, 98, 30)
+	v := NewViewport()
+	frame := Frame{Active: true, PNG: data, Hash: FrameHash(data), Layout: v.LayoutIn(image.Pt(900, 700), g, pane)}
+	dest := image.Rect(frame.Layout.Column, frame.Layout.Row, frame.Layout.Column+frame.Layout.Columns, frame.Layout.Row+frame.Layout.Rows)
+	if !dest.In(pane) {
+		t.Fatalf("image escapes pane: %v", dest)
+	}
+	d.SetFrame(frame)
+	d.Write([]byte(d.FrameMarker() + "pane"))
+	out.Reset()
+	frame.Layout = v.LayoutIn(image.Pt(900, 700), g, image.Rect(0, 1, 100, 38))
+	d.SetFrame(frame)
+	d.Write([]byte(d.FrameMarker() + "fullscreen"))
+	frame.Layout = v.LayoutIn(image.Pt(900, 700), g, pane)
+	d.SetFrame(frame)
+	d.Write([]byte(d.FrameMarker() + "pane again"))
+	if strings.Contains(out.String(), "a=t") || strings.Count(out.String(), "a=p,") != 2 {
+		t.Fatal("moving between views reuploaded the image")
+	}
+}
+func TestInlineCleanupRespectsColumnsAndPrecedesNewText(t *testing.T) {
+	var out bytes.Buffer
+	d := testDisplay(&out, GraphicsITerm)
+	data := testPNG(t, 900, 700)
+	pane := image.Rect(65, 3, 98, 30)
+	v := NewViewport()
+	old := v.LayoutIn(image.Pt(900, 700), d.geometry, pane)
+	frame := Frame{Active: true, PNG: data, Hash: FrameHash(data), Layout: old}
+	d.SetFrame(frame)
+	d.Write([]byte(d.FrameMarker() + "old pane"))
+	out.Reset()
+	frame.Layout = v.LayoutIn(image.Pt(900, 700), d.geometry, image.Rect(0, 1, 100, 38))
+	d.SetFrame(frame)
+	d.Write([]byte(d.FrameMarker() + "new fullscreen text"))
+	output := out.String()
+	marker := strings.Index(output, "new fullscreen text")
+	erase := regexp.MustCompile(`\x1b\[([0-9]+);([0-9]+)H\x1b\[([0-9]+)X`).FindAllStringSubmatchIndex(output, -1)
+	if len(erase) == 0 || strings.Contains(output, "\x1b[2K") {
+		t.Fatal("inline cleanup erased entire neighboring lines")
+	}
+	for _, match := range erase {
+		if match[0] >= marker {
+			t.Fatal("old image erased after repainting the new text")
+		}
+	}
+	out.Reset()
+	d.SetFrame(Frame{})
+	d.Write([]byte(d.FrameMarker() + "normal panes"))
+	if strings.Contains(out.String(), "\x1b[2K") {
+		t.Fatal("inline image cleanup could erase sidebar text")
+	}
+}
+
+func TestPresenterWaitsForMatchingTextFrame(t *testing.T) {
+	var out bytes.Buffer
+	d := testDisplay(&out, GraphicsKitty)
+	data := testPNG(t, 900, 700)
+	f := Frame{Active: true, PNG: data, Hash: FrameHash(data), Layout: NewViewport().Layout(image.Pt(900, 700), d.geometry)}
+	d.SetFrame(f)
+	d.Write([]byte(d.FrameMarker() + "fullscreen"))
+	oldMarker := d.FrameMarker()
+	f.Layout = NewViewport().LayoutIn(image.Pt(900, 700), d.geometry, image.Rect(65, 3, 98, 30))
+	d.SetFrame(f)
+	out.Reset()
+	// Bubble Tea can still flush an older frame after Update has selected a
+	// new pane rectangle. A screen clear also invalidates retained GPU data.
+	stale := oldMarker + "\x1b[2Jold fullscreen text"
+	if n, err := d.Write([]byte(stale)); err != nil || n != len(stale) {
+		t.Fatalf("writer lost input bytes: %d %v", n, err)
+	}
+	d.Present()
+	if strings.Contains(out.String(), "a=p,") || strings.Contains(out.String(), "a=t,") {
+		t.Fatal("new placement was drawn over an older text layout")
+	}
+	d.Write([]byte(d.FrameMarker() + "new pane text"))
+	if !strings.Contains(out.String(), "a=p,") || !strings.Contains(out.String(), "a=t,") {
+		t.Fatal("matching text frame failed to restore cleared image data")
+	}
+	if strings.Contains(out.String(), "compose-preview-frame=") {
+		t.Fatal("internal frame marker escaped to the terminal")
 	}
 }

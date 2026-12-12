@@ -28,7 +28,7 @@ func (m Model) moduleHasScreenshots(mod scanner.Module) bool {
 		return false
 	}
 	for _, p := range mod.Previews {
-		if m.screenshotCache.Get(p.CacheKey()) != nil {
+		if m.screenshotCache.Has(p.CacheKey()) {
 			return true
 		}
 	}
@@ -136,7 +136,7 @@ func (m Model) renderPreviewsContent(maxLines int) panelContent {
 			name += " (" + p.PreviewName + ")"
 		}
 		marker := ""
-		if m.screenshotCache != nil && m.screenshotCache.Get(p.CacheKey()) != nil {
+		if m.screenshotCache != nil && m.screenshotCache.Has(p.CacheKey()) {
 			marker = screenshotMarkerStyle.Render(" ◉")
 		}
 		b.WriteString(cursor + style.Render(name) + marker + "\n")
