@@ -40,7 +40,8 @@ func (m *Model) initHost() {
 	m.buildWarning = ""
 	m.session = fmt.Sprintf("%d:", time.Now().UnixNano())
 	m.sourceFingerprint, _ = renderer.Fingerprint(m.projectRoot)
-	m.screenshotCache.SetGeneration(m.session + m.sourceFingerprint)
+	m.screenshotCache.SetGeneration(m.sourceFingerprint)
+	m.restoreCachedPreviews()
 	android := m.android
 	m.hostRenderer = renderer.NewHost(m.projectRoot, m.target, m.rendererMode)
 	render := m.hostRenderer.Render
@@ -105,11 +106,11 @@ func (m Model) selectionKey() string {
 func (m Model) publishSelection() {
 	if p, ok := m.selectedPreview(); ok {
 		if message, failed := m.previewErrors[p.FQN]; failed {
-			m.screenshotCache.SignalError(p.FQN, message)
+			m.screenshotCache.SignalError(p.FQN, message, p.CacheKey())
 			return
 		}
 		if m.capturing && p.FQN == m.previewFQN {
-			m.screenshotCache.SignalCapturing(p.FQN)
+			m.screenshotCache.SignalCapturing(p.FQN, p.CacheKey())
 			return
 		}
 		m.screenshotCache.SignalSelection(p.CacheKey(), p.FQN)
@@ -135,7 +136,7 @@ func (m *Model) startHostRender() tea.Cmd {
 	m.errorMsg = ""
 	delete(m.previewErrors, p.FQN)
 	m.statusMsg = "Rendering " + p.FunctionName + "..."
-	m.screenshotCache.SignalCapturing(p.FQN)
+	m.screenshotCache.SignalCapturing(p.FQN, p.CacheKey())
 	result := m.renderQueue.Submit(renderer.Request{FQNs: []string{p.FQN}, Generation: m.session + m.sourceFingerprint})
 	return func() tea.Msg { return hostRenderMsg{id: id, preview: p, result: <-result} }
 }
@@ -168,7 +169,7 @@ func (m *Model) updateHost(msg tea.Msg) (bool, tea.Cmd) {
 			m.renderQueue.Invalidate()
 			m.hostRequest++
 			m.capturing = false
-			m.screenshotCache.SetGeneration(m.session + m.sourceFingerprint)
+			m.screenshotCache.SetGeneration(m.sourceFingerprint)
 			m.previewErrors = map[string]string{}
 			m.publishSelection()
 			if m.hostRendered {
@@ -192,17 +193,18 @@ func (m *Model) updateHost(msg tea.Msg) (bool, tea.Cmd) {
 			m.previewErrors[msg.preview.FQN] = msg.result.Err.Error()
 			if p, ok := m.selectedPreview(); ok && p.FQN == msg.preview.FQN {
 				m.errorMsg = "Render failed: " + msg.result.Err.Error()
-				m.screenshotCache.SignalError(p.FQN, msg.result.Err.Error())
+				m.screenshotCache.SignalError(p.FQN, msg.result.Err.Error(), p.CacheKey())
 			}
 			return true, nil
 		}
 		// The successful build may include edits that preceded the next watch tick.
 		// Its before/after fingerprint was stable, so use that generation directly.
 		m.sourceFingerprint = msg.result.Output.Fingerprint
-		m.screenshotCache.SetGeneration(m.session + m.sourceFingerprint)
+		m.screenshotCache.SetGeneration(m.sourceFingerprint)
 		if err := m.applyHostOutput(msg.result.Output); err != nil {
 			m.errorMsg = err.Error()
-			m.screenshotCache.SignalError(msg.preview.FQN, err.Error())
+			m.previewErrors[msg.preview.FQN] = err.Error()
+			m.publishSelection()
 			return true, nil
 		}
 		delete(m.previewErrors, msg.preview.FQN)
@@ -221,6 +223,7 @@ func (m *Model) updateHost(msg tea.Msg) (bool, tea.Cmd) {
 		}
 		selected, hadSelection := m.selectedPreview()
 		m.applyRescan(msg.result)
+		m.restoreCachedPreviews()
 		if hadSelection {
 			m.restorePreview(selected.CacheKey(), selected.FQN)
 		}
@@ -235,7 +238,6 @@ func (m *Model) updateHost(msg tea.Msg) (bool, tea.Cmd) {
 
 // applyHostOutput expands annotation/provider cases into distinct browser rows.
 func (m *Model) applyHostOutput(output renderer.Output) error {
-	selected, hadSelection := m.selectedPreview()
 	byMethod := map[string][]scanner.PreviewFunc{}
 	for _, image := range output.Images {
 		base := scanner.PreviewFunc{FQN: image.MethodFQN, Module: strings.Split(m.target, "@")[0]}
@@ -255,6 +257,38 @@ func (m *Model) applyHostOutput(output renderer.Output) error {
 		}
 		byMethod[image.MethodFQN] = append(byMethod[image.MethodFQN], base)
 	}
+	for fqn, previews := range byMethod {
+		if err := m.screenshotCache.SavePreviews(fqn, previews); err != nil {
+			return fmt.Errorf("cache preview catalog: %w", err)
+		}
+	}
+	m.replaceRenderedPreviews(byMethod)
+	return nil
+}
+
+func (m *Model) restoreCachedPreviews() {
+	byMethod := map[string][]scanner.PreviewFunc{}
+	for _, p := range m.scanResult.AllPreviews {
+		if _, seen := byMethod[p.FQN]; seen {
+			continue
+		}
+		cases := m.screenshotCache.Previews(p.FQN)
+		for i := range cases {
+			cases[i].FilePath, cases[i].LineNumber = p.FilePath, p.LineNumber
+			cases[i].Module, cases[i].Package = p.Module, p.Package
+		}
+		if len(cases) > 0 {
+			byMethod[p.FQN] = cases
+		}
+	}
+	m.replaceRenderedPreviews(byMethod)
+	if len(byMethod) > 0 {
+		m.hostRendered = true
+	}
+}
+
+func (m *Model) replaceRenderedPreviews(byMethod map[string][]scanner.PreviewFunc) {
+	selected, hadSelection := m.selectedPreview()
 	result := m.scanResult
 	result.AllPreviews = nil
 	result.Modules = append([]scanner.Module(nil), m.scanResult.Modules...)
@@ -279,8 +313,6 @@ func (m *Model) applyHostOutput(output renderer.Output) error {
 	if hadSelection {
 		m.restorePreview(selected.CacheKey(), selected.FQN)
 	}
-
-	return nil
 }
 
 func (m *Model) discoverHost() tea.Cmd {

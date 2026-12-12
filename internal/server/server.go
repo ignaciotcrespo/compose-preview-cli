@@ -378,6 +378,7 @@ var indexHTML = `<!DOCTYPE html>
       white-space: nowrap;
     }
     .status { color: #888; font-size: 11px; }
+    .status.dirty { color: #e8a838; }
     .status.capturing {
       color: #e8a838;
       animation: pulse 1.2s ease-in-out infinite;
@@ -491,7 +492,18 @@ var indexHTML = `<!DOCTYPE html>
         fqnEl.textContent = parts.slice(-2).join('.');
         fqnEl.title = data.fqn;
 
-        if (data.error) {
+        if (data.hasScreenshot) {
+          img.src = '/screenshot?t=' + data.timestamp;
+          img.style.display = 'block';
+          placeholder.style.display = 'none';
+          const labels = [];
+          if (data.dirty) labels.push('dirty');
+          if (data.capturing) labels.push('rendering...');
+          if (data.error) labels.push('render failed: ' + data.error);
+          if (data.age) labels.push('cached ' + data.age);
+          statusEl.textContent = labels.join(' · ');
+          statusEl.className = 'status' + (data.capturing ? ' capturing' : data.dirty ? ' dirty' : '');
+        } else if (data.error) {
           img.style.display = 'none';
           placeholder.style.display = 'block';
           placeholder.textContent = data.error;
@@ -503,15 +515,6 @@ var indexHTML = `<!DOCTYPE html>
           placeholder.textContent = 'Rendering preview...';
           statusEl.textContent = 'rendering...';
           statusEl.className = 'status capturing';
-        } else if (data.hasScreenshot) {
-          img.src = '/screenshot?t=' + data.timestamp;
-          img.style.display = 'block';
-          placeholder.style.display = 'none';
-          let s = '';
-          if (data.capturedAt) s += '<span class="time">' + data.capturedAt + '</span> ';
-          if (data.age) s += '(' + data.age + ')';
-          statusEl.innerHTML = s;
-          statusEl.className = 'status';
         } else {
           img.style.display = 'none';
           placeholder.style.display = 'block';

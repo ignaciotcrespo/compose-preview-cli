@@ -19,6 +19,7 @@ type previewImage struct {
 	hash       [32]byte
 	updated    time.Time
 	imageError string
+	dirty      bool
 }
 
 func (i *previewImage) load(m *Model, force bool) {
@@ -42,6 +43,7 @@ func (i *previewImage) load(m *Model, force bool) {
 		i.size = image.Pt(config.Width, config.Height)
 		i.hash = imgrender.FrameHash(i.data)
 		i.updated = entry.CapturedAt
+		i.dirty = entry.Dirty
 	}
 }
 
@@ -76,8 +78,15 @@ func (m Model) nativePane() bool {
 	return (backend == imgrender.GraphicsKitty || backend == imgrender.GraphicsITerm) && m.mainLayout().valid
 }
 func (m Model) paneVisible() bool {
+	_, ok := m.selectedPreview()
+	return ok && len(m.paneImage.data) > 0
+}
+func (m Model) selectedError() string {
 	p, ok := m.selectedPreview()
-	return ok && len(m.paneImage.data) > 0 && m.previewErrors[p.FQN] == "" && !(m.capturing && p.FQN == m.previewFQN)
+	if !ok {
+		return ""
+	}
+	return m.previewErrors[p.FQN]
 }
 func (m *Model) syncPresentation(force bool) {
 	if m.fullscreen != nil {

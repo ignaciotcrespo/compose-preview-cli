@@ -134,8 +134,8 @@ func TestPaneSuppressesStaleFramesErrorsAndOverlays(t *testing.T) {
 	m.hostRendered = true
 	updated, _ := m.Update(inputSnapshotMsg{fingerprint: "edited"})
 	*m = updated.(Model)
-	if m.paneVisible() || len(m.paneImage.data) != 0 {
-		t.Fatal("source edit retained obsolete pane image")
+	if !m.paneVisible() || !m.paneImage.dirty || !strings.Contains(m.View(), "dirty") {
+		t.Fatal("source edit lost last-good pane image or dirty badge")
 	}
 	fresh := fullscreenPNG(t, color.NRGBA{B: 255, A: 255})
 	updated, _ = m.Update(hostRenderMsg{id: m.hostRequest, preview: p, result: renderer.Result{Output: renderer.Output{Fingerprint: "edited", Images: []renderer.Image{{MethodFQN: p.FQN, PreviewID: p.FQN + "_Dark", Case: "Preview_0.png", PNG: fresh}}}}})
@@ -146,8 +146,8 @@ func TestPaneSuppressesStaleFramesErrorsAndOverlays(t *testing.T) {
 	selected, _ := m.selectedPreview()
 	m.previewErrors[selected.FQN] = "Preview failed"
 	m.syncPresentation(false)
-	if m.paneVisible() || !strings.Contains(m.View(), "Preview failed") {
-		t.Fatal("render error covered by stale graphics")
+	if !m.paneVisible() || !strings.Contains(m.View(), "dirty") {
+		t.Fatal("render failure lost the retained image or dirty badge")
 	}
 }
 func TestPaneKeepsTextWebAndDisabledFallbacks(t *testing.T) {

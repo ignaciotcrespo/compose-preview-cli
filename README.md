@@ -39,7 +39,9 @@ Press **Enter** or **s** to render the selected function. Every returned annotat
 
 After the first render, project input changes trigger an automatic render of the selected preview. Requests use one serialized render queue: pending requests are replaced by the latest request, and obsolete completions cannot replace newer images. Automatic/session mode uses a 25 ms debounce and checks project inputs about every 50 ms; after fallback, input polling is 200 ms. Explicit CLI mode uses a 100 ms debounce and 200 ms input polling. Generated build directories are excluded. Use **R** to refresh the compiled preview catalog after adding or removing previews.
 
-Images are isolated by project, target/variant, backend, session/input generation, canonical preview ID, and parameter case. New sessions build before reusing any image; inputs outside the workspace are checked by the build on each requested render. Each web viewer uses its TUI's session. Render errors appear in both viewers, and renderer warnings appear in the status bar.
+Previews persist across CLI launches, isolated by project, target/variant, backend, canonical preview ID, and parameter case. Startup restores the last rendered configurations and images without rendering them again. Each snapshot records the project input fingerprint: matching inputs show a cached image; changed inputs show the last image marked **dirty**. The image remains visible while refreshing or after a failed render, alongside progress or diagnostics. Freshness is relative to workspace inputs; external dependencies are checked by the build when you explicitly render. Each web viewer still uses its TUI's own session state.
+
+Snapshots live in the OS user cache directory under `compose-preview` (`~/Library/Caches/compose-preview` on macOS). Set `COMPOSE_PREVIEW_CACHE_DIR` to override storage, or use `--clear` to remove saved previews. Only the latest snapshot for each canonical case is retained; input edits do not create a new cache directory.
 
 For CLI output, a single image uses the requested PNG filename. Multiple images are saved individually in a sibling directory (`--output login.png` produces `login/`). `--run` also renders and saves PNGs in host mode. Build time still contributes to edit-to-image latency. Reproducible cold/warm/edit measurements and limitations are in [the preview benchmark report](benchmarks/preview-performance/README.md).
 
@@ -58,7 +60,7 @@ The persistent adapter currently requires **macOS arm64, Android CLI 1.1.1671739
 
 Use `--renderer cli` to skip the compatibility probe and force the public command, or `--renderer session` to require persistence and report unsupported setups as errors. `--experimental-session` remains an alias for `--renderer session`. Compiled catalog discovery and one-shot `--run`/`--screenshot` exports continue using the public CLI; a one-shot export cannot amortize session startup. `--device` retains its separate ADB workflow.
 
-Persistent requests execute the official runfiles build and reload its resulting manifest. Content checks invalidate changed paths, force a rebuild for edits that preserve size and timestamp, and reject generations changed during rendering. Public CLI fallback also checks input contents before and after rendering. A failed build returns diagnostics and publishes no image. Automatic/session web notification polling is 50 ms. Quitting releases this session's private renderer. Gradle daemons remain shared. Adding/removing previews still requires **R** to refresh the catalog.
+Persistent requests execute the official runfiles build and reload its resulting manifest. Content checks invalidate changed paths, force a rebuild for edits that preserve size and timestamp, and reject generations changed during rendering. Public CLI fallback also checks input contents before and after rendering. A failed build returns diagnostics and no new image; interactive viewers retain their last-good image marked dirty. Automatic/session web notification polling is 50 ms. Quitting releases this session's private renderer. Gradle daemons remain shared. Adding/removing previews still requires **R** to refresh the catalog.
 
 For editor integrations or automation, keep one process open and exchange JSON lines on stdin/stdout. `--session-stdio` uses automatic selection and skips catalog discovery; use fully qualified preview method names. It also accepts `--renderer cli` and `--renderer session`:
 
@@ -254,11 +256,11 @@ Module counts update to show only matching previews. Press `Tab` to move to the 
 
 ### Screenshots
 
-Press `s` to render the selected preview, or capture its device screen in `--device` mode. The main TUI preview pane displays native graphics on supported terminals, fitting the original PNG within its borders. Source edits refresh the image automatically; errors hide obsolete images. Unsupported terminals keep the text thumbnail. A dot marker (`◉`) next to a preview name indicates a cached image for the current input generation.
+Press `s` to render the selected preview, or capture its device screen in `--device` mode. The main TUI preview pane displays native graphics on supported terminals, fitting the original PNG within its borders. Source edits refresh the image automatically; the saved image stays visible with a dirty badge until refreshed. Unsupported terminals keep the text thumbnail. A dot marker (`◉`) next to a preview name indicates an available cached image; the preview pane labels outdated images dirty.
 
 Pressing `Enter` also renders the preview. Only device mode uses a capture delay.
 
-Press `f` to enter the **managed live fullscreen viewer**. The pane and fullscreen share one presenter, render queue, generation checks, and cached PNG. Switching views reuses the image and its Kitty upload. Opening an uncached preview starts a render. Source edits keep rendering in either view; build errors hide the old image and remain visible. Resizing, zooming, and panning reuse the cached image without starting a build. Images clear while TUI dialogs are open and return when dismissed.
+Press `f` to enter the **managed live fullscreen viewer**. The pane and fullscreen share one presenter, render queue, generation checks, and cached PNG. Switching views reuses the image and its Kitty upload. Opening an uncached preview starts a render. Source edits keep rendering in either view; build errors retain the last-good image with a dirty badge and visible diagnostics. Resizing, zooming, and panning reuse the cached image without starting a build. Images clear while TUI dialogs are open and return when dismissed.
 
 | Fullscreen key | Action |
 |---|---|
@@ -342,7 +344,7 @@ debugImplementation("androidx.compose.ui:ui-tooling")
 2. Compile and discover previews with `android preview list --all --format=json`.
 3. Queue the selected method for `android preview render --daemon --format=json`.
 4. Validate JSON diagnostics and PNG outputs from a fresh temporary directory.
-5. Store every configuration/provider case under its canonical identity and current input generation.
+5. Persist every configuration/provider case under its canonical identity with its input fingerprint.
 6. Publish only the current selection to the existing terminal or session-scoped web viewer.
 
 The `--device` backend retains source scanning and ADB `PreviewActivity` launching. Headless rendering support depends on the official CLI's compatibility with the project's AGP, Kotlin, Compose, and Android target. KMP previews must be available through a supported Android build target.

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/ignaciotcrespo/compose-preview-cli/internal/scanner"
 )
 
 var SharedDir = filepath.Join(os.TempDir(), "compose-preview")
@@ -16,6 +18,8 @@ var SharedDir = filepath.Join(os.TempDir(), "compose-preview")
 type Entry struct {
 	PNGData    []byte
 	CapturedAt time.Time
+	Generation string
+	Dirty      bool `json:"-"`
 }
 
 func (e *Entry) Age() string {
@@ -29,15 +33,31 @@ func (e *Entry) Age() string {
 	return fmt.Sprintf("%dh ago", int(d.Hours()))
 }
 
-// ViewerDir isolates projects, build variants, and rendering backends. The
-// shared viewer protocol (state.json/current.png) remains unchanged.
-func ViewerDir(root, target, backend string) string {
+func scopeID(root, target, backend string) string {
 	abs, _ := filepath.Abs(root)
 	if real, err := filepath.EvalSymlinks(abs); err == nil {
 		abs = real
 	}
 	data, _ := json.Marshal([]string{abs, target, backend})
-	return filepath.Join(SharedDir, fmt.Sprintf("%x", sha256.Sum256(data)))
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+// ViewerDir isolates projects, build variants, and rendering backends. The
+// shared viewer protocol (state.json/current.png) remains unchanged.
+func ViewerDir(root, target, backend string) string {
+	return filepath.Join(SharedDir, scopeID(root, target, backend))
+}
+
+// StorageDir is durable across launches; per-session web state stays in SharedDir.
+func StorageDir() string {
+	if dir := os.Getenv("COMPOSE_PREVIEW_CACHE_DIR"); dir != "" {
+		return dir
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	return filepath.Join(dir, "compose-preview")
 }
 
 type Cache struct {
@@ -46,12 +66,12 @@ type Cache struct {
 }
 
 func NewCache(scope ...string) *Cache {
-	shared := SharedDir
+	shared, storage := SharedDir, filepath.Join(StorageDir(), "unscoped")
 	if len(scope) == 3 {
-		shared = ViewerDir(scope[0], scope[1], scope[2])
+		id := scopeID(scope[0], scope[1], scope[2])
+		shared = filepath.Join(SharedDir, id)
+		storage = filepath.Join(StorageDir(), id)
 	}
-	// A new session must build before claiming freshness: external dependency and
-	// environment changes cannot be detected by a workspace-only fingerprint.
 	viewer := os.Getenv("COMPOSE_PREVIEW_SHARED_DIR")
 	if viewer == "" && os.Getenv("COMPOSE_PREVIEW_ELECTRON") == "1" {
 		viewer = SharedDir
@@ -63,39 +83,30 @@ func NewCache(scope ...string) *Cache {
 			viewer = shared
 		}
 	}
-	return &Cache{dir: filepath.Join(shared, "screenshots"), sharedDir: viewer, generation: fmt.Sprint(time.Now().UnixNano())}
+	return &Cache{dir: filepath.Join(storage, "snapshots-v1"), sharedDir: viewer}
 }
 func (c *Cache) SharedDir() string { return c.sharedDir }
 func (c *Cache) SetGeneration(generation string) {
 	c.mu.Lock()
-	previous := c.generation
 	c.generation = generation
 	c.mu.Unlock()
-	// Input generations are local to a session. Retire its old images rather than
-	// leaving a PNG for every edit on disk; other sessions have different keys.
-	if previous != generation {
-		_ = os.RemoveAll(c.generationDir(previous))
-	}
-}
-func (c *Cache) generationDir(generation string) string {
-	return filepath.Join(c.dir, fmt.Sprintf("%x", sha256.Sum256([]byte(generation))))
 }
 func (c *Cache) path(key string) string {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return filepath.Join(c.generationDir(c.generation), fmt.Sprintf("%x.png", sha256.Sum256([]byte(key))))
+	return filepath.Join(c.dir, fmt.Sprintf("%x.json", sha256.Sum256([]byte(key))))
 }
 func (c *Cache) Get(key string) *Entry {
-	path := c.path(key)
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(c.path(key))
 	if err != nil {
 		return nil
 	}
-	info, err := os.Stat(path)
-	if err != nil {
+	var entry Entry
+	if json.Unmarshal(data, &entry) != nil || len(entry.PNGData) == 0 {
 		return nil
 	}
-	return &Entry{PNGData: data, CapturedAt: info.ModTime()}
+	c.mu.RLock()
+	entry.Dirty = c.generation == "" || entry.Generation != c.generation
+	c.mu.RUnlock()
+	return &entry
 }
 
 // Has is used for list markers without repeatedly loading full PNGs on redraw.
@@ -104,37 +115,86 @@ func (c *Cache) Has(key string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// Put only stores an image. Selection publication is separate so background
-// renders can never change the preview currently displayed by the browser.
-func (c *Cache) Put(key string, data []byte) error { return atomicWrite(c.path(key), data) }
+// PNG and fingerprint are committed in one atomic snapshot so a reader can
+// never associate another process's pixels with the wrong generation.
+func (c *Cache) Put(key string, data []byte) error {
+	c.mu.RLock()
+	generation := c.generation
+	c.mu.RUnlock()
+	entry := Entry{PNGData: data, CapturedAt: time.Now(), Generation: generation}
+	encoded, err := json.Marshal(entry)
+	if err != nil {
+		return err
+	}
+	return atomicWrite(c.path(key), encoded)
+}
+
+// Rendered cases have canonical IDs absent from the initial discovery catalog.
+// Persist them with their keys so the next frontend can find every cached case.
+func (c *Cache) SavePreviews(fqn string, previews []scanner.PreviewFunc) error {
+	data, err := json.Marshal(previews)
+	if err != nil {
+		return err
+	}
+	return atomicWrite(c.path("catalog:"+fqn), data)
+}
+func (c *Cache) Previews(fqn string) []scanner.PreviewFunc {
+	data, err := os.ReadFile(c.path("catalog:" + fqn))
+	if err != nil {
+		return nil
+	}
+	var previews []scanner.PreviewFunc
+	if json.Unmarshal(data, &previews) != nil {
+		return nil
+	}
+	var available []scanner.PreviewFunc
+	for _, preview := range previews {
+		if preview.FQN == fqn && c.Has(preview.CacheKey()) {
+			available = append(available, preview)
+		}
+	}
+	return available
+}
 
 func (c *Cache) SignalSelection(key string, label ...string) {
 	fqn := key
 	if len(label) > 0 {
 		fqn = label[0]
 	}
+	c.signal(key, fqn, false, "")
+}
+func (c *Cache) SignalCapturing(fqn string, key ...string) {
+	selected := fqn
+	if len(key) > 0 {
+		selected = key[0]
+	}
+	c.signal(selected, fqn, true, "")
+}
+func (c *Cache) SignalError(fqn, message string, key ...string) {
+	selected := fqn
+	if len(key) > 0 {
+		selected = key[0]
+	}
+	c.signal(selected, fqn, false, message)
+}
+func (c *Cache) signal(key, fqn string, capturing bool, message string) {
 	entry := c.Get(key)
-	state := map[string]any{"fqn": fqn, "hasScreenshot": entry != nil, "timestamp": time.Now().UnixNano()}
+	state := map[string]any{"fqn": fqn, "hasScreenshot": entry != nil, "capturing": capturing, "timestamp": time.Now().UnixNano()}
+	if message != "" {
+		state["error"] = message
+	}
 	if entry != nil {
 		if err := atomicWrite(filepath.Join(c.sharedDir, "current.png"), entry.PNGData); err != nil {
-			c.SignalError(fqn, err.Error())
-			return
+			state["error"], state["hasScreenshot"] = err.Error(), false
+			_ = os.Remove(filepath.Join(c.sharedDir, "current.png"))
 		}
+		state["dirty"] = entry.Dirty || message != ""
 		state["age"] = entry.Age()
 		state["capturedAt"] = entry.CapturedAt.Format("15:04:05")
-	}
-	if entry == nil {
+	} else {
 		_ = os.Remove(filepath.Join(c.sharedDir, "current.png"))
 	}
 	c.publish(state)
-}
-func (c *Cache) SignalCapturing(fqn string) {
-	_ = os.Remove(filepath.Join(c.sharedDir, "current.png"))
-	c.publish(map[string]any{"fqn": fqn, "hasScreenshot": false, "capturing": true, "timestamp": time.Now().UnixNano()})
-}
-func (c *Cache) SignalError(fqn, message string) {
-	_ = os.Remove(filepath.Join(c.sharedDir, "current.png"))
-	c.publish(map[string]any{"fqn": fqn, "hasScreenshot": false, "error": message, "timestamp": time.Now().UnixNano()})
 }
 func (c *Cache) publish(state map[string]any) {
 	data, _ := json.Marshal(state)

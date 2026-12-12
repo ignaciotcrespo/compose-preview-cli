@@ -120,6 +120,9 @@ func (m Model) view() string {
 			previewContent = strings.Repeat("\n", max(0, contentH-1)) + helpStyle.Render(" f fullscreen · w web")
 			if !m.paneImage.updated.IsZero() {
 				screenshotTitle = "Preview (" + m.display.Backend().String() + ")"
+				if m.paneImage.dirty || m.selectedError() != "" {
+					screenshotTitle = "Preview (dirty · " + m.display.Backend().String() + ")"
+				}
 			}
 		} else {
 			previewContent += "\n" + helpStyle.Render("  w for HD preview in browser")

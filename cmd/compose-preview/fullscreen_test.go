@@ -55,7 +55,7 @@ func TestManagedPaneAndFullscreenPTY(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(exe, "-test.run=^TestFullscreenAppProcess$")
-	cmd.Env = append(os.Environ(), "COMPOSE_TEST_FULLSCREEN=1", "COMPOSE_TEST_PROJECT="+root, "COMPOSE_TEST_SOURCE="+source, "COMPOSE_TEST_COUNTER="+counter, "COMPOSE_PREVIEW_SHARED_DIR="+filepath.Join(base, "viewer"), "TERM=xterm-256color", "TERM_PROGRAM=", "COMPOSE_PREVIEW_ELECTRON=", "TMUX=", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd.Env = append(os.Environ(), "COMPOSE_TEST_FULLSCREEN=1", "COMPOSE_TEST_PROJECT="+root, "COMPOSE_TEST_SOURCE="+source, "COMPOSE_TEST_COUNTER="+counter, "COMPOSE_PREVIEW_SHARED_DIR="+filepath.Join(base, "viewer"), "COMPOSE_PREVIEW_CACHE_DIR="+filepath.Join(base, "cache"), "TERM=xterm-256color", "TERM_PROGRAM=", "COMPOSE_PREVIEW_ELECTRON=", "TMUX=", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	tty, err := pty.Start(cmd)
 	if err != nil {
 		t.Fatal(err)
@@ -248,12 +248,75 @@ func TestManagedPaneAndFullscreenPTY(t *testing.T) {
 	if strings.Contains(snapshot(), "compose-preview-frame=") {
 		t.Fatal("internal layout synchronization marker reached the terminal")
 	}
+	// Start a separate CLI process with the original discovery catalog. The
+	// saved canonical case must appear without an Enter key or render request.
+	reopened := exec.Command(exe, "-test.run=^TestFullscreenAppProcess$")
+	reopened.Env = append(cmd.Env, "COMPOSE_TEST_GRAPHICS=kitty", "COMPOSE_PREVIEW_SHARED_DIR="+filepath.Join(base, "reopened-viewer"))
+	reopenedTTY, err := pty.Start(reopened)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopenedTTY.Close()
+	defer reopened.Process.Kill()
+	if err := pty.Setsize(reopenedTTY, &pty.Winsize{Rows: 40, Cols: 120}); err != nil {
+		t.Fatal(err)
+	}
+	var reopenedMu sync.Mutex
+	var reopenedOutput bytes.Buffer
+	reopenedDone := make(chan struct{})
+	go func() {
+		defer close(reopenedDone)
+		data := make([]byte, 65536)
+		for {
+			n, err := reopenedTTY.Read(data)
+			reopenedMu.Lock()
+			reopenedOutput.Write(data[:n])
+			reopenedMu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		reopenedMu.Lock()
+		output := reopenedOutput.String()
+		reopenedMu.Unlock()
+		if strings.Contains(output, "Preview (kitty)") && strings.Contains(output, "a=t,f=100") {
+			if strings.Contains(output, "dirty") {
+				t.Fatal("unchanged preview reopened dirty")
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("saved preview did not reopen: %q", output)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if countRenders() != 3 {
+		t.Fatal("reopening the CLI regenerated its saved preview")
+	}
+	reopenedTTY.Write([]byte("q"))
+	reopenedExit := make(chan error, 1)
+	go func() { reopenedExit <- reopened.Wait() }()
+	select {
+	case err := <-reopenedExit:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reopened CLI did not exit")
+	}
+	<-reopenedDone
 }
 func TestFullscreenAppProcess(t *testing.T) {
 	if os.Getenv("COMPOSE_TEST_FULLSCREEN") != "1" {
 		return
 	}
 	os.Args = []string{os.Args[0], os.Getenv("COMPOSE_TEST_PROJECT"), "--target", "@debug", "--renderer", "cli"}
+	if graphics := os.Getenv("COMPOSE_TEST_GRAPHICS"); graphics != "" {
+		os.Args = append(os.Args, "--graphics", graphics)
+	}
 	main()
 	os.Exit(0)
 }

@@ -64,19 +64,19 @@ func TestFullscreenStaysLiveAndRejectsObsoleteGenerations(t *testing.T) {
 	m.fullscreen.viewport.Scale = 1.25
 	updated, _ := m.Update(inputSnapshotMsg{fingerprint: "new source"})
 	*m = updated.(Model)
-	if m.fullscreen == nil || !m.capturing || len(m.fullscreen.data) != 0 {
-		t.Fatal("fullscreen paused live watching or kept obsolete pixels")
+	if m.fullscreen == nil || !m.capturing || !bytes.Equal(m.fullscreen.data, first) || !m.fullscreen.dirty {
+		t.Fatal("fullscreen lost live watching, last-good pixels, or dirty status")
 	}
 	id := m.hostRequest
 	updated, _ = m.Update(hostRenderMsg{id: id - 1, preview: p, result: renderer.Result{Output: renderer.Output{Fingerprint: "old source", Images: []renderer.Image{{MethodFQN: p.FQN, PNG: first}}}}})
 	*m = updated.(Model)
-	if len(m.fullscreen.data) != 0 {
-		t.Fatal("obsolete completion displayed in fullscreen")
+	if !bytes.Equal(m.fullscreen.data, first) || !m.fullscreen.dirty {
+		t.Fatal("obsolete completion replaced last-good fullscreen image")
 	}
 	updated, _ = m.Update(hostRenderMsg{id: id, preview: p, result: renderer.Result{Err: errors.New("Kotlin compilation failed")}})
 	*m = updated.(Model)
-	if !strings.Contains(m.View(), "Kotlin compilation failed") || len(m.fullscreen.data) != 0 {
-		t.Fatal("compile error retained pixels or lost diagnostics")
+	if !strings.Contains(m.View(), "Kotlin compilation failed") || !bytes.Equal(m.fullscreen.data, first) || !strings.Contains(m.View(), "dirty") {
+		t.Fatal("compile error lost last-good pixels or diagnostics")
 	}
 	latest := fullscreenPNG(t, color.NRGBA{B: 255, A: 255})
 	updated, _ = m.Update(hostRenderMsg{id: id, preview: p, result: renderer.Result{Output: renderer.Output{Fingerprint: "new source", Images: []renderer.Image{{MethodFQN: p.FQN, PreviewID: p.FQN + "_Light", Case: "Preview_0.png", PNG: latest}}}}})

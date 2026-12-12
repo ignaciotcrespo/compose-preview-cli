@@ -79,13 +79,13 @@ func (m *Model) syncFullscreen(force bool) {
 	if f.imageError != "" {
 		f.notice = f.imageError
 	}
-	p, ok := m.selectedPreview()
+	_, ok := m.selectedPreview()
 
 	g := m.fullscreenGeometry()
 	if f.size.X > 0 {
 		f.viewport.Clamp(f.size, g)
 	}
-	visible := ok && len(f.data) > 0 && m.previewErrors[p.FQN] == "" && !(m.capturing && p.FQN == m.previewFQN)
+	visible := ok && len(f.data) > 0
 	visible = visible && m.width >= 20 && m.height >= 4
 	data := f.data
 	if !visible {
@@ -232,11 +232,11 @@ func (m Model) fullscreenView() string {
 	for i := range rows {
 		rows[i] = strings.Repeat(" ", width)
 	}
+	if f.dirty || (m.selectedError() != "" && len(f.data) > 0) {
+		header = " dirty · " + strings.TrimSpace(header)
+	}
 	rows[0] = header
 	visible := len(f.data) > 0
-	if p, ok := m.selectedPreview(); ok {
-		visible = visible && m.previewErrors[p.FQN] == "" && !(m.capturing && p.FQN == m.previewFQN)
-	}
 	if visible && m.fullscreenBackend() == imgrender.GraphicsText {
 		text := f.thumbnail
 		for i, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {

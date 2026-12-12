@@ -37,8 +37,7 @@ func (m Mode) String() string {
 	return string(m)
 }
 
-// CacheBackend isolates explicit modes and automatic selection. Each frontend
-// also has its own generation, so changing backends cannot revive an old frame.
+// CacheBackend isolates explicit modes and automatic selection in stored images.
 func CacheBackend(mode Mode) string {
 	switch mode {
 	case CLI:

@@ -194,7 +194,7 @@ Requires the official Android CLI with preview list/render support.
 	}
 
 	if clearCache {
-		dir := screenshot.SharedDir
+		dir := screenshot.StorageDir()
 		if err := os.RemoveAll(dir); err != nil {
 			fmt.Fprintf(os.Stderr, "Error clearing cache: %v\n", err)
 			os.Exit(1)

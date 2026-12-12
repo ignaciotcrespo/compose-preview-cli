@@ -276,6 +276,9 @@ func NewModel(result scanner.ScanResult, projectRoot string, opts ...Options) Mo
 	}
 	if m.host {
 		m.initHost()
+	} else {
+		m.sourceFingerprint, _ = renderer.Fingerprint(m.projectRoot)
+		m.screenshotCache.SetGeneration(m.sourceFingerprint)
 	}
 	if showPicker {
 		m.devicePickerItems = m.buildPickerItems()
@@ -1077,7 +1080,7 @@ func (m *Model) captureScreenshot() tea.Cmd {
 	p := previews[m.state.PreviewSel]
 	serial := m.devices[0].Serial
 	fqn := p.FQN
-	m.screenshotCache.SignalCapturing(fqn)
+	m.screenshotCache.SignalCapturing(fqn, previews[m.state.PreviewSel].CacheKey())
 
 	return func() tea.Msg {
 		data, err := adb.CaptureScreenshot(serial)
@@ -1096,7 +1099,7 @@ func (m *Model) delayedScreenshotCapture() tea.Cmd {
 	p := previews[m.state.PreviewSel]
 	serial := m.devices[0].Serial
 	fqn := p.FQN
-	m.screenshotCache.SignalCapturing(fqn)
+	m.screenshotCache.SignalCapturing(fqn, previews[m.state.PreviewSel].CacheKey())
 
 	delay := m.screenshotDelay
 	return func() tea.Msg {
@@ -1120,48 +1123,44 @@ func (m Model) currentPreviewScreenshot(width, height int) (string, string) {
 		return "", ""
 	}
 
-	fqn := previews[m.state.PreviewSel].FQN
-
-	if m.capturing && fqn == m.previewFQN {
-		if m.host {
+	p := previews[m.state.PreviewSel]
+	var entry *screenshot.Entry
+	if m.nativePane() {
+		if len(m.paneImage.data) > 0 {
+			entry = &screenshot.Entry{CapturedAt: m.paneImage.updated, Dirty: m.paneImage.dirty}
+		}
+	} else {
+		entry = m.screenshotCache.Get(p.CacheKey())
+	}
+	if entry == nil {
+		if m.capturing && p.FQN == m.previewFQN {
 			return "  Rendering...", ""
 		}
-		return "  Capturing...", ""
-	}
-
-	// Show crash error in the preview panel if the preview failed
-	if errMsg, ok := m.previewErrors[fqn]; ok {
-		wrapped := wordWrap(errMsg, width-4)
-		return errorStyle.Render("  Preview failed:\n\n" + wrapped), ""
+		if errMsg := m.previewErrors[p.FQN]; errMsg != "" {
+			return errorStyle.Render("  Preview failed:\n\n" + wordWrap(errMsg, width-4)), ""
+		}
+		if m.paneImage.imageError != "" && m.nativePane() {
+			return "  " + m.paneImage.imageError, ""
+		}
+		return "  No screenshot (enter to render)", ""
 	}
 	if m.display != nil && m.display.Backend() == imgrender.GraphicsNone {
 		return "  Image display disabled", ""
 	}
+	label := "cached " + entry.Age()
+	if entry.Dirty || m.previewErrors[p.FQN] != "" {
+		label = "dirty · " + label
+	}
+	if m.capturing && p.FQN == m.previewFQN {
+		label += " · rendering…"
+	}
+	if m.previewErrors[p.FQN] != "" {
+		label += " · render failed"
+	}
 	if m.nativePane() {
-		if m.paneImage.imageError != "" {
-			return "  " + m.paneImage.imageError, ""
-		}
-		if len(m.paneImage.data) == 0 {
-			return "  No screenshot (enter to render)", ""
-		}
-		entry := screenshot.Entry{CapturedAt: m.paneImage.updated}
-		return "", "cached " + entry.Age()
+		return "", label
 	}
-
-	entry := m.screenshotCache.Get(previews[m.state.PreviewSel].CacheKey())
-	if entry == nil {
-		if m.capturing {
-			if m.host {
-				return "  Rendering...", ""
-			}
-			return "  Capturing...", ""
-		}
-		return "  No screenshot (s to capture)", ""
-	}
-
-	rendered := imgrender.Render(entry.PNGData, width, height-2) // -1 age line, -1 hint line
-	age := "cached " + entry.Age()
-	return rendered, age
+	return imgrender.Render(entry.PNGData, width, height-2), label
 }
 
 // buildPickerItems creates the combined list of connected devices and available AVDs.
