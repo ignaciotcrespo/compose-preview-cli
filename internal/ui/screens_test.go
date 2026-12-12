@@ -216,3 +216,47 @@ func TestScreenWindowRestoresAcrossLaunchesAndStillWatches(t *testing.T) {
 		t.Fatal("restored window did not render after source change")
 	}
 }
+
+func TestEmbeddedWebSizesDoNotRenderTerminalThumbnails(t *testing.T) {
+	m := hostFixture(t)
+	m.width = 120
+	m.height = 40
+	m.electronMode = true
+	m.openScreens()
+	completeScreens(t, m)
+	if strings.Contains(m.View(), "▀") || !strings.Contains(m.View(), "HQ previews are in the browser image area") {
+		t.Fatal("embedded terminal still draws low-resolution duplicates")
+	}
+	for _, cell := range m.screens.cells {
+		if cell.thumbnail != "" {
+			t.Fatal("web mode computed a terminal thumbnail")
+		}
+	}
+	var state struct {
+		View      string
+		FontScale float64 `json:"fontScale"`
+		Previews  []struct {
+			ID, Src       string
+			HasScreenshot bool `json:"hasScreenshot"`
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(m.screenshotCache.SharedDir(), "state.json"))
+	if err != nil || json.Unmarshal(data, &state) != nil {
+		t.Fatal("collection state missing", err)
+	}
+	if state.View != "screens" || state.FontScale != 1 || len(state.Previews) != 3 {
+		t.Fatal("browser did not receive individual screen configurations")
+	}
+	for _, item := range state.Previews {
+		if !item.HasScreenshot || !strings.HasPrefix(item.Src, "/images/") {
+			t.Fatal("original screen image URL missing")
+		}
+		pngData, err := os.ReadFile(filepath.Join(m.screenshotCache.SharedDir(), strings.TrimPrefix(item.Src, "/")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(pngData, m.screenshotCache.Get(screenKey(m.screens.options(), item.ID)).PNGData) {
+			t.Fatal("browser did not receive the original cached PNG")
+		}
+	}
+}

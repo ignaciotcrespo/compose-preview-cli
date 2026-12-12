@@ -178,8 +178,58 @@ func (c *Cache) SignalError(fqn, message string, key ...string) {
 	c.signal(selected, fqn, false, message)
 }
 func (c *Cache) signal(key, fqn string, capturing bool, message string) {
+	c.publish(c.viewerState(key, fqn, capturing, message))
+}
+
+// ViewerImage describes an original PNG in a browser collection. CacheKey never
+// leaves this process; the browser receives an immutable, session-local URL.
+type ViewerImage struct {
+	CacheKey      string `json:"-"`
+	ID            string `json:"id"`
+	Label         string `json:"label"`
+	WidthDp       int    `json:"widthDp"`
+	HeightDp      int    `json:"heightDp"`
+	Src           string `json:"src,omitempty"`
+	HasScreenshot bool   `json:"hasScreenshot"`
+	Dirty         bool   `json:"dirty"`
+	Age           string `json:"age,omitempty"`
+}
+
+func (c *Cache) SignalCollection(key, label string, fontScale float64, images []ViewerImage, capturing bool, message string) {
+	state := c.viewerState(key, label, capturing, message)
+	state["view"] = "screens"
+	state["collectionId"] = fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
+	state["fontScale"] = fontScale
+	items := append([]ViewerImage(nil), images...)
+	for i := range items {
+		item := &items[i]
+		entry := c.Get(item.CacheKey)
+		if entry == nil {
+			continue
+		}
+		name := fmt.Sprintf("%x.png", sha256.Sum256(entry.PNGData))
+		path := filepath.Join(c.sharedDir, "images", name)
+		if info, err := os.Stat(path); err != nil || info.Size() != int64(len(entry.PNGData)) {
+			if err := atomicWrite(path, entry.PNGData); err != nil {
+				state["error"] = err.Error()
+				continue
+			}
+		}
+		item.Src = "/images/" + name
+		item.HasScreenshot = true
+		item.Dirty = entry.Dirty || message != ""
+		item.Age = entry.Age()
+		if item.Dirty {
+			state["dirty"] = true
+		}
+	}
+	state["previews"] = items
+	c.publish(state)
+}
+
+func (c *Cache) viewerState(key, fqn string, capturing bool, message string) map[string]any {
 	entry := c.Get(key)
-	state := map[string]any{"fqn": fqn, "hasScreenshot": entry != nil, "capturing": capturing, "timestamp": time.Now().UnixNano()}
+	state := map[string]any{"view": "preview", "fqn": fqn, "hasScreenshot": entry != nil, "capturing": capturing, "timestamp": time.Now().UnixNano()}
 	if message != "" {
 		state["error"] = message
 	}
@@ -194,7 +244,7 @@ func (c *Cache) signal(key, fqn string, capturing bool, message string) {
 	} else {
 		_ = os.Remove(filepath.Join(c.sharedDir, "current.png"))
 	}
-	c.publish(state)
+	return state
 }
 func (c *Cache) publish(state map[string]any) {
 	data, _ := json.Marshal(state)

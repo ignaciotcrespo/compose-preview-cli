@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Compose Preview</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      display: flex;
+      height: 100vh;
+      background: #1e1e1e;
+      color: #ccc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+
+    #terminal-pane {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #333;
+    }
+    #terminal-container { flex: 1; padding: 4px; }
+
+    #divider {
+      width: 5px;
+      cursor: col-resize;
+      background: #333;
+      transition: background 0.15s;
+    }
+    #divider:hover { background: #555; }
+
+    #preview-pane {
+      width: 45%;
+      min-width: 280px;
+      min-height: 0;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background: #111;
+    }
+    #preview-header {
+      padding: 10px 14px;
+      font-size: 12px;
+      border-bottom: 1px solid #333;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .fqn {
+      color: #5aafff;
+      font-family: "JetBrains Mono", "Fira Code", monospace;
+      font-size: 11px;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .status { color: #888; font-size: 11px; max-width: 35%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status.dirty { color: #e8a838; }
+    .status.capturing {
+      color: #e8a838;
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    .time { color: #5aafff; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    #preview-image-container {
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      overflow: hidden;
+    }
+    #preview-image {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 6px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.5);
+    }
+    #placeholder {
+      color: #555;
+      font-size: 15px;
+      text-align: center;
+      line-height: 1.8;
+    }
+    #placeholder strong { color: #888; }
+
+    body.screens-view #terminal-pane, body.screens-view #divider { display: none; }
+    body.screens-view #preview-pane { width: 100% !important; min-width: 0; }
+    body.screens-view #preview-image-container { display: none; }
+    #screen-controls, #terminal-controls-hint { display: none; }
+    body.screens-view #screen-controls { display: flex; gap: 8px; flex-shrink: 0; }
+    body.screens-view.viewer-only #screen-controls { display: none; }
+    body.screens-view.viewer-only #terminal-controls-hint { display: inline; font-size: 12px; }
+    button, .original-link {
+      color: #eee; background: #252525; border: 1px solid #555;
+      border-radius: 5px; padding: 7px 10px; cursor: pointer; font-size: 12px;
+      text-decoration: none; white-space: nowrap;
+    }
+    button:hover, .original-link:hover { background: #383838; border-color: #aaa; }
+    button[aria-pressed="true"] { color: #111; background: #e8b84b; }
+    #screen-grid {
+      display: none; flex: 1; min-height: 0; min-width: 0; padding: 14px;
+      grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; overflow: auto;
+    }
+    body.screens-view #screen-grid { display: grid; }
+    .screen-card {
+      display: flex; flex-direction: column; min-width: 0; min-height: 0;
+      border: 1px solid #3c3c3c; border-radius: 8px; background: #181818; overflow: hidden;
+    }
+    .screen-card-header { padding: 10px; border-bottom: 1px solid #333; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .screen-card-title { font-size: 14px; color: #eee; flex: 1; }
+    .screen-card-size { color: #aaa; font-size: 12px; }
+    .screen-card-status { padding: 8px 10px 0; font-size: 12px; color: #aaa; min-height: 24px; }
+    .screen-card-status.dirty { color: #f1bd54; }
+    .screen-card-image { flex: 1; min-height: 0; min-width: 0; padding: 10px; display: flex; align-items: center; justify-content: center; overflow: auto; }
+    .screen-card-image img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; image-rendering: auto; }
+    .screen-card-placeholder { color: #aaa; text-align: center; font-size: 13px; }
+    @media (max-width: 700px) {
+      body.screens-view #preview-header { flex-wrap: wrap; }
+      body.screens-view #screen-grid { grid-template-columns: 1fr; grid-auto-rows: minmax(300px, 75vh); }
+    }
+  </style>
+</head>
+<body>
+  <div id="terminal-pane">
+    <div id="terminal-container"></div>
+  </div>
+  <div id="divider"></div>
+  <div id="preview-pane">
+    <div id="preview-header">
+      <span class="fqn" id="preview-fqn">No preview selected</span>
+      <span class="status" id="preview-status"></span>
+      <div id="screen-controls">
+        <button id="big-fonts" type="button" aria-pressed="false">Big fonts: off (b)</button>
+        <button id="render-sizes" type="button">Render (r)</button>
+        <button id="back-to-tui" type="button">Back (Esc)</button>
+      </div>
+      <span id="terminal-controls-hint">Use b, r and Esc in the terminal.</span>
+    </div>
+    <div id="preview-image-container">
+      <div id="placeholder">
+        Select a preview and press<br>
+        <strong>Enter</strong> to render<br>
+        or <strong>s</strong> for screen sizes
+      </div>
+      <img id="preview-image" style="display:none">
+    </div>
+    <div id="screen-grid" aria-label="Screen sizes"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+  <script>
+    // --- Terminal ---
+ const viewerOnly = false;
+ let sendTerminalInput = () => false;
+ let refreshTerminal = () => {};
+ let focusTerminal = () => {};
+ let blurTerminal = () => {};
+ document.body.classList.toggle('viewer-only', viewerOnly);
+ if (!viewerOnly) {
+    const term = new Terminal({
+      fontFamily: '"JetBrains Mono", "Fira Code", "SF Mono", Menlo, monospace',
+      fontSize: 13,
+      theme: { background: '#1e1e1e', foreground: '#cccccc', cursor: '#ffffff', selectionBackground: '#264f78' },
+      cursorBlink: true,
+    });
+    const fitAddon = new FitAddon.FitAddon();
+    term.loadAddon(fitAddon);
+    term.open(document.getElementById('terminal-container'));
+    fitAddon.fit();
+
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(proto + '//' + location.host + '/ws');
+    ws.binaryType = 'arraybuffer';
+
+    ws.onmessage = (e) => {
+      if (e.data instanceof ArrayBuffer) {
+        term.write(new Uint8Array(e.data));
+      } else {
+        term.write(e.data);
+      }
+    };
+
+    sendTerminalInput = (data) => {
+      if (ws.readyState !== WebSocket.OPEN) return false;
+      ws.send(data);
+      return true;
+    };
+    term.onData(sendTerminalInput);
+
+    function sendResize() {
+      if (document.body.classList.contains('screens-view')) return;
+      fitAddon.fit();
+      const msg = new Uint8Array([1, ...new TextEncoder().encode(JSON.stringify({ cols: term.cols, rows: term.rows }))]);
+      if (ws.readyState === WebSocket.OPEN) ws.send(msg);
+    }
+    refreshTerminal = sendResize;
+    focusTerminal = () => term.focus();
+    blurTerminal = () => term.blur();
+
+    document.getElementById('terminal-pane').addEventListener('click', () => term.focus());
+ term.focus();
+ window.addEventListener('resize',sendResize);
+ const ro = new ResizeObserver(() => sendResize());
+    ro.observe(document.getElementById('terminal-container'));
+    ws.onopen = () => sendResize();
+
+    }
+ // --- Preview ---
+    const img = document.getElementById('preview-image');
+    const placeholder = document.getElementById('placeholder');
+    const fqnEl = document.getElementById('preview-fqn');
+    const statusEl = document.getElementById('preview-status');
+    const grid = document.getElementById('screen-grid');
+    const fontButton = document.getElementById('big-fonts');
+    let collectionId = '';
+    let cards = new Map();
+
+    function setScreenMode(enabled) {
+      const wasEnabled = document.body.classList.contains('screens-view');
+      document.body.classList.toggle('screens-view', enabled);
+      if (!wasEnabled && enabled) blurTerminal();
+      if (wasEnabled && !enabled) requestAnimationFrame(() => { refreshTerminal(); focusTerminal(); });
+    }
+
+    function createCard(preview) {
+      const element = document.createElement('section'); element.className = 'screen-card';
+      element.dataset.previewId = preview.id;
+      const header = document.createElement('div'); header.className = 'screen-card-header';
+      const title = document.createElement('span'); title.className = 'screen-card-title';
+      const size = document.createElement('span'); size.className = 'screen-card-size';
+      const link = document.createElement('a'); link.className = 'original-link';
+      link.textContent = 'Open original'; link.target = '_blank'; link.rel = 'noopener'; link.hidden = true;
+      header.append(title, size, link);
+      const status = document.createElement('div'); status.className = 'screen-card-status';
+      const area = document.createElement('div'); area.className = 'screen-card-image';
+      const image = document.createElement('img'); image.hidden = true;
+      const empty = document.createElement('div'); empty.className = 'screen-card-placeholder';
+      area.append(image, empty); element.append(header, status, area); grid.append(element);
+      return { element, title, size, link, status, image, empty, targetURL: '', loadedURL: '', labels: [], dirty: false };
+    }
+
+    function showCollection(data) {
+      if (collectionId !== data.collectionId) {
+        collectionId = data.collectionId; grid.replaceChildren(); cards = new Map();
+      }
+      fontButton.textContent = data.fontScale >= 2 ? 'Big fonts: on (b)' : 'Big fonts: off (b)';
+      fontButton.setAttribute('aria-pressed', String(data.fontScale >= 2));
+      const active = new Set();
+      for (const preview of data.previews || []) {
+        active.add(preview.id);
+        let card = cards.get(preview.id);
+        if (!card) { card = createCard(preview); cards.set(preview.id, card); }
+        card.title.textContent = preview.label;
+        card.size.textContent = preview.widthDp + ' × ' + preview.heightDp + ' dp';
+        card.image.alt = preview.label + ' · ' + card.size.textContent;
+        const labels = [];
+        if (preview.dirty) labels.push('dirty');
+        if (data.capturing) labels.push('rendering…');
+        if (data.error) labels.push('render failed');
+        if (preview.age) labels.push('cached ' + preview.age);
+        card.labels = labels;
+        card.dirty = Boolean(preview.dirty || data.error);
+        card.status.textContent = labels.join(' · ');
+        card.status.className = 'screen-card-status' + (preview.dirty || data.error ? ' dirty' : '');
+        if (!preview.hasScreenshot || !preview.src) {
+          card.targetURL = ''; card.loadedURL = ''; card.image.removeAttribute('src');
+          card.image.hidden = true; card.empty.hidden = false; card.link.hidden = true;
+          card.empty.textContent = data.error || (data.capturing ? 'Rendering preview…' : 'No cached image. Press Render.');
+          continue;
+        }
+        card.link.href = preview.src; card.link.hidden = false;
+        if (card.targetURL === preview.src) {
+          if (card.loadedURL !== preview.src) card.status.className = 'screen-card-status dirty';
+          continue;
+        }
+        card.targetURL = preview.src;
+        const expectedURL = preview.src;
+        const expectedCollection = collectionId;
+        const next = new Image();
+        card.empty.textContent = 'Loading original preview…';
+        card.empty.hidden = Boolean(card.loadedURL);
+        card.status.textContent = labels.concat('updating…').join(' · ');
+        card.status.className = 'screen-card-status dirty';
+        next.onload = () => {
+          if (collectionId !== expectedCollection || card.targetURL !== expectedURL) return;
+          card.image.src = expectedURL; card.image.hidden = false; card.empty.hidden = true;
+          card.loadedURL = expectedURL; card.status.textContent = card.labels.join(' · ');
+          card.status.className = 'screen-card-status' + (card.dirty ? ' dirty' : '');
+        };
+        next.onerror = () => {
+          if (collectionId !== expectedCollection || card.targetURL !== expectedURL) return;
+          card.empty.textContent = 'Could not load the original PNG.';
+          card.empty.hidden = Boolean(card.loadedURL); card.status.textContent = 'image load failed';
+          card.status.className = 'screen-card-status dirty';
+          card.targetURL = '';
+        };
+        next.src = expectedURL;
+      }
+      for (const [id, card] of cards) if (!active.has(id)) { card.element.remove(); cards.delete(id); }
+    }
+
+    fontButton.addEventListener('click', () => sendTerminalInput('b'));
+    document.getElementById('render-sizes').addEventListener('click', () => sendTerminalInput('r'));
+    document.getElementById('back-to-tui').addEventListener('click', () => sendTerminalInput('\x1b'));
+    document.addEventListener('keydown', (event) => {
+      if (viewerOnly || !document.body.classList.contains('screens-view') || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === 'Enter' && event.target.closest('button, a')) return;
+      const input = { b: 'b', r: 'r', Enter: '\r', Escape: '\x1b', s: 's', q: 'q' }[event.key];
+      if (input) { event.preventDefault(); sendTerminalInput(input); }
+    });
+
+    const es = new EventSource('/events');
+    es.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        statusEl.title = data.error || '';
+        const screens = data.view === 'screens';
+        setScreenMode(screens);
+        const parts = (data.fqn || '').split('.');
+        fqnEl.textContent = screens ? data.fqn : parts.slice(-2).join('.');
+        fqnEl.title = data.fqn;
+
+        if (screens) {
+          img.style.display = 'none'; img.removeAttribute('src');
+          showCollection(data);
+          const labels = [];
+          if (data.dirty) labels.push('dirty');
+          if (data.capturing) labels.push('rendering…');
+          if (data.error) labels.push('render failed: ' + data.error);
+          statusEl.textContent = labels.join(' · ');
+          statusEl.className = 'status' + (data.capturing ? ' capturing' : data.dirty ? ' dirty' : '');
+          return;
+        }
+        collectionId = ''; cards.clear(); grid.replaceChildren();
+
+        if (data.hasScreenshot) {
+          img.src = '/screenshot?t=' + data.timestamp;
+          img.style.display = 'block';
+          placeholder.style.display = 'none';
+          const labels = [];
+          if (data.dirty) labels.push('dirty');
+          if (data.capturing) labels.push('rendering...');
+          if (data.error) labels.push('render failed: ' + data.error);
+          if (data.age) labels.push('cached ' + data.age);
+          statusEl.textContent = labels.join(' · ');
+          statusEl.className = 'status' + (data.capturing ? ' capturing' : data.dirty ? ' dirty' : '');
+        } else if (data.error) {
+          img.style.display = 'none';
+          placeholder.style.display = 'block';
+          placeholder.textContent = data.error;
+          statusEl.textContent = 'render failed';
+          statusEl.className = 'status';
+        } else if (data.capturing) {
+          img.style.display = 'none';
+          placeholder.style.display = 'block';
+          placeholder.textContent = 'Rendering preview...';
+          statusEl.textContent = 'rendering...';
+          statusEl.className = 'status capturing';
+        } else {
+          img.style.display = 'none';
+          placeholder.style.display = 'block';
+          placeholder.innerHTML = 'No screenshot cached<br>Press <strong>Enter</strong> to render';
+          statusEl.innerHTML = '';
+          statusEl.className = 'status';
+        }
+      } catch {}
+    };
+
+    // --- Resizable divider ---
+    const divider = document.getElementById('divider');
+    const previewPane = document.getElementById('preview-pane');
+    let dragging = false;
+    divider.addEventListener('mousedown', () => dragging = true);
+    document.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const w = document.body.clientWidth - e.clientX;
+      previewPane.style.width = Math.max(280, Math.min(document.body.clientWidth - 320, w)) + 'px';
+      if (!viewerOnly) window.dispatchEvent(new Event('resize'));
+    });
+    document.addEventListener('mouseup', () => dragging = false);
+
+
+  </script>
+</body>
+</html>

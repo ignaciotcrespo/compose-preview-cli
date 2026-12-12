@@ -266,7 +266,7 @@ Press `s` to open **screen sizes** for the selected function: compact (360×800 
 
 On iTerm2, the size window sends one fitted native canvas containing all three images and their labels, through either its inline-image or Kitty transport. Resizing recomposes this canvas from the cached originals without rebuilding the project. Other Kitty terminals retain separate image placements.
 
-Sizes and fonts are rendered by Compose through a temporary compiled-class overlay; changing fonts is not image zoom. Sources and compiled project outputs stay untouched. The first underlying `@Preview` supplies settings such as theme and locale. Both font modes are cached separately across launches, keep last-good images marked dirty after edits, and refresh while the window is open. `w` shows a lossless sheet of all three in the existing web viewer; text terminals show thumbnails. This uses the same persistent/public renderer selection. Size overrides currently require the Android CLI's Gradle runfiles task and a single parameter-provider case; ordinary rendering remains available for other previews.
+Sizes and fonts are rendered by Compose through a temporary compiled-class overlay; changing fonts is not image zoom. Sources and compiled project outputs stay untouched. The first underlying `@Preview` supplies settings such as theme and locale. Both font modes are cached separately across launches, keep last-good images marked dirty after edits, and refresh while the window is open. In `--web` mode, screen sizes use the full browser width and display each original PNG in its own card. The terminal and single-image sidebar hide while this grid is open. Buttons and the same `b`, `r`, and `Esc` keys control the live session; returning restores the TUI. Attached browser viewers display the same HQ grid with controls remaining in the terminal. Text terminals keep thumbnails. This uses the same persistent/public renderer selection. Size overrides currently require the Android CLI's Gradle runfiles task and a single parameter-provider case; ordinary rendering remains available for other previews.
 
 | Fullscreen key | Action |
 |---|---|
@@ -300,6 +300,10 @@ When a preview crashes on the device, the error is automatically detected from l
 ### HD Web Preview
 
 Press `w` to start a local web viewer with the full PNG, including when terminal graphics are unavailable. Pane and fullscreen refreshes also update this viewer. Press `w` again to stop the server.
+
+The browser's normal preview area starts at 45% of the window and remains resizable. Screen-size mode replaces the split view with three HQ image cards, including font controls, dirty/rendering status, and an **Open original** link for each unscaled PNG. Updates use immutable image URLs so a delayed image load cannot replace a newer render. The original single-image `/screenshot` output remains available for compatibility.
+
+Web page state and control regressions can be checked with `node --test internal/server/viewer.test.cjs`; the Go tests cover the live PTY session and original PNG endpoints.
 
 ### Device / Emulator picker
 

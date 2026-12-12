@@ -14,6 +14,7 @@ import (
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/renderer"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/scanner"
 	"github.com/ignaciotcrespo/compose-preview-cli/internal/ui/imgrender"
+	"github.com/ignaciotcrespo/compose-preview-cli/internal/ui/screenshot"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"
 	"golang.org/x/image/math/fixed"
@@ -90,13 +91,11 @@ func (m *Model) startScreenRender() tea.Cmd {
 func (m Model) publishScreens() {
 	s := m.screens
 	label := fmt.Sprintf("%s · screen sizes · fonts %.0f%%", s.preview.FunctionName, s.options().FontScale*100)
-	if m.errorMsg != "" {
-		m.screenshotCache.SignalError(label, m.errorMsg, s.boardKey())
-	} else if m.capturing {
-		m.screenshotCache.SignalCapturing(label, s.boardKey())
-	} else {
-		m.screenshotCache.SignalSelection(s.boardKey(), label)
+	var images []screenshot.ViewerImage
+	for _, size := range renderer.ScreenSizes {
+		images = append(images, screenshot.ViewerImage{CacheKey: screenKey(s.options(), size.ID), ID: size.ID, Label: strings.ToUpper(size.ID[:1]) + size.ID[1:], WidthDp: size.Width, HeightDp: size.Height})
 	}
+	m.screenshotCache.SignalCollection(s.boardKey(), label, s.options().FontScale, images, m.capturing, m.errorMsg)
 }
 
 // All three images remain outside the normal preview catalog and have stable
@@ -174,6 +173,9 @@ func (m *Model) syncScreens(force bool) {
 	for i, size := range renderer.ScreenSizes {
 		cell := &s.cells[i]
 		cell.loadKey(m, screenKey(s.options(), size.ID), force)
+		if m.electronMode {
+			continue
+		} // the browser presents the original PNGs
 		area := bounds[i]
 		area.Min.Y++
 		layout := imgrender.NewViewport().LayoutIn(cell.size, g, area)
@@ -194,6 +196,10 @@ func (m *Model) syncScreens(force bool) {
 		}
 	}
 	if m.display != nil {
+		if m.electronMode {
+			m.display.SetFrame(imgrender.Frame{})
+			return
+		}
 		if m.display.NeedsCanvas() {
 			frame, err := s.canvas.Compose(tiles, g)
 			if err != nil {
@@ -247,6 +253,9 @@ func (m *Model) updateScreens(msg tea.Msg) (bool, tea.Cmd) {
 	return false, nil
 }
 func (m Model) screensView() string {
+	if m.electronMode {
+		return m.screensWebView()
+	}
 	width := max(1, m.width-1)
 	if m.width < 24 || m.height < 12 {
 		return ansi.Truncate("Enlarge terminal · b big fonts · esc back", width, "")
@@ -302,4 +311,26 @@ func (m Model) screensView() string {
 	put(0, m.height-2, width, " "+strings.ReplaceAll(status, "\n", " "))
 	put(0, m.height-1, width, " b big fonts · r render · w web · esc back")
 	return strings.Join(lines, "\n")
+}
+
+func (m Model) screensWebView() string {
+	s := m.screens
+	rows := []string{"Screen sizes · " + s.preview.FunctionName, fmt.Sprintf("Fonts: %.0f%%", s.options().FontScale*100), "", "HQ previews are in the browser image area.", ""}
+	for i := range renderer.ScreenSizes {
+		state := "cached"
+		if len(s.cells[i].data) == 0 {
+			state = "not rendered"
+		} else if s.cells[i].dirty {
+			state = "dirty"
+		}
+		if m.capturing {
+			state += " · rendering"
+		}
+		rows = append(rows, fmt.Sprintf("%s · %s", screenLabel(i, false), state))
+	}
+	rows = append(rows, "", m.statusMsg, m.errorMsg, "b big fonts · r render · esc back")
+	for i := range rows {
+		rows[i] = ansi.Truncate(rows[i], max(1, m.width-1), "")
+	}
+	return strings.Join(rows[:min(len(rows), max(1, m.height))], "\n")
 }
