@@ -1,0 +1,113 @@
+// A render-only classpath overlay. Compiled project files and sources are never edited.
+initscript {
+    dependencies { classpath files(fileTree(new File(gradle.gradleHomeDir, 'lib')) { include 'asm-*.jar', 'asm-tree-*.jar' }) }
+}
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+import org.objectweb.asm.*
+import org.objectweb.asm.tree.*
+import java.util.zip.*
+
+def optionsFile = gradle.startParameter.projectProperties['compose.preview.screens']
+if (optionsFile) {
+    def options = new JsonSlurper().parse(new File(optionsFile))
+    gradle.beforeProject { project ->
+        project.tasks.configureEach { task ->
+            if (task.name.startsWith('generate') && task.name.endsWith('ComposePreviewRunfiles')) {
+                task.outputs.upToDateWhen { false }
+                task.doLast {
+                    def manifest = task.composePreviewManifestFile.get().asFile
+                    def original = manifest.text
+                    def model = new JsonSlurper().parseText(original)
+                    def entries = (model.projectClasspath + model.classpath).unique()
+                    def readClass = { String name ->
+                        byte[] result = null
+                        for (def entry : entries) {
+                            def file = new File(entry)
+                            if (file.isDirectory()) {
+                                def cls = new File(file, name + '.class')
+                                if (cls.isFile()) { result = cls.bytes; break }
+                            } else if (file.isFile() && file.name.endsWith('.jar')) {
+                                new ZipFile(file).withCloseable { zip ->
+                                    def item = zip.getEntry(name + '.class')
+                                    if (item != null) result = zip.getInputStream(item).withCloseable { it.bytes }
+                                }
+                                if (result != null) break
+                            }
+                        }
+                        result
+                    }
+                    def previewDesc = 'Landroidx/compose/ui/tooling/preview/Preview;'
+                    def resolvePreview
+                    resolvePreview = { AnnotationNode annotation, Set seen ->
+                        if (annotation.desc == previewDesc) return annotation
+                        if (!seen.add(annotation.desc)) return null
+                        // Repeatable annotations store their elements in an array.
+                        for (def value : annotation.values ?: []) {
+                            if (value instanceof List) {
+                                for (def nested : value) {
+                                    if (nested instanceof AnnotationNode) {
+                                        def found = resolvePreview(nested, seen)
+                                        if (found != null) return found
+                                    }
+                                }
+                            }
+                        }
+                        def bytes = readClass(annotation.desc.substring(1, annotation.desc.length()-1))
+                        if (bytes != null) {
+                            def cls = new ClassNode()
+                            new ClassReader(bytes).accept(cls, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES)
+                            for (def nested : (cls.visibleAnnotations ?: []) + (cls.invisibleAnnotations ?: [])) {
+                                def found = resolvePreview(nested, seen)
+                                if (found != null) return found
+                            }
+                        }
+                        null
+                    }
+                    String fqn = options.fqn
+                    def split = fqn.lastIndexOf('.')
+                    def className = fqn.substring(0, split).replace('.', '/')
+                    def methodName = fqn.substring(split+1)
+                    def bytes = readClass(className)
+                    if (bytes == null) throw new GradleException("Cannot find compiled preview class: ${className}")
+                    def cls = new ClassNode()
+                    new ClassReader(bytes).accept(cls, 0)
+                    def matched = 0
+                    cls.methods.findAll { it.name == methodName }.each { method ->
+                        def annotations = (method.visibleAnnotations ?: []) + (method.invisibleAnnotations ?: [])
+                        def base = annotations.collect { resolvePreview(it, new HashSet()) }.find { it != null }
+                        if (base == null) return
+                        matched++
+                        method.visibleAnnotations = (method.visibleAnnotations ?: []).findAll { resolvePreview(it, new HashSet()) == null }
+                        method.invisibleAnnotations = (method.invisibleAnnotations ?: []).findAll { resolvePreview(it, new HashSet()) == null }
+                        options.sizes.each { size ->
+                            def values = [:]
+                            for (int i=0; i<(base.values ?: []).size(); i+=2) values[base.values[i]] = base.values[i+1]
+                            values.name = 'screens-' + size.id
+                            values.widthDp = (int) size.width
+                            values.heightDp = (int) size.height
+                            values.fontScale = (float) options.fontScale
+                            values.device = ''
+                            def annotation = new AnnotationNode(previewDesc)
+                            annotation.values = []
+                            values.each { k,v -> annotation.values.add(k); annotation.values.add(v) }
+                            method.invisibleAnnotations.add(annotation)
+                        }
+                    }
+                    if (matched != 1) throw new GradleException("Expected one Compose preview method for ${fqn}; found ${matched}")
+                    def writer = new ClassWriter(0)
+                    cls.accept(writer)
+                    def overlay = new File(options.output, 'classes')
+                    def target = new File(overlay, className + '.class')
+                    target.parentFile.mkdirs()
+                    target.bytes = writer.toByteArray()
+                    model.classpath = [overlay.absolutePath] + model.classpath
+                    model.projectClasspath = [overlay.absolutePath] + model.projectClasspath
+                    new File(options.output, 'original-manifest.json').text = original
+                    new File(options.output, 'manifest-path.txt').text = manifest.absolutePath
+                    manifest.text = JsonOutput.toJson(model)
+                }
+            }
+        }
+    }
+}

@@ -28,12 +28,15 @@ func (i *previewImage) load(m *Model, force bool) {
 		*i = previewImage{}
 		return
 	}
-	key := p.CacheKey() + ":" + m.sourceFingerprint
+	i.loadKey(m, p.CacheKey(), force)
+}
+func (i *previewImage) loadKey(m *Model, cacheKey string, force bool) {
+	key := cacheKey + ":" + m.sourceFingerprint
 	if !force && key == i.imageKey {
 		return
 	}
 	*i = previewImage{imageKey: key}
-	if entry := m.screenshotCache.Get(p.CacheKey()); entry != nil {
+	if entry := m.screenshotCache.Get(cacheKey); entry != nil {
 		config, err := png.DecodeConfig(bytes.NewReader(entry.PNGData))
 		if err != nil {
 			i.imageError = "Invalid preview: " + err.Error()
@@ -89,6 +92,10 @@ func (m Model) selectedError() string {
 	return m.previewErrors[p.FQN]
 }
 func (m *Model) syncPresentation(force bool) {
+	if m.screens != nil {
+		m.syncScreens(force)
+		return
+	}
 	if m.fullscreen != nil {
 		m.syncFullscreen(force)
 		return

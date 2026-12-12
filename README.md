@@ -35,7 +35,7 @@ compose-preview /path/to/standalone-library --target @debug
 
 If discovery or rendering fails, the error includes the selected target, workspace, Gradle diagnostic, and the Android CLI's build-log path when provided.
 
-Press **Enter** or **s** to render the selected function. Every returned annotation/configuration and parameter-provider case becomes a separate row and cached image. Press **f** for fullscreen or **w** for the HD browser viewer. The TUI’s initial discovery builds the target. One-shot rendering skips catalog discovery for fully qualified names and exact source matches, with compiled discovery as a fallback. Root variants are passed explicitly to avoid a separate Gradle project-resolution invocation. Subsequent renders reuse the official renderer daemon, which exits after ten idle minutes. Gradle remains responsible for compilation and build freshness.
+Press **Enter** to render the selected function. Every returned annotation/configuration and parameter-provider case becomes a separate row and cached image. Press **s** to see three screen sizes together; inside that window, **b** toggles big fonts. Press **f** for fullscreen or **w** for the HD browser viewer. The TUI’s initial discovery builds the target. One-shot rendering skips catalog discovery for fully qualified names and exact source matches, with compiled discovery as a fallback. Root variants are passed explicitly to avoid a separate Gradle project-resolution invocation. Subsequent renders reuse the official renderer daemon, which exits after ten idle minutes. Gradle remains responsible for compilation and build freshness.
 
 After the first render, project input changes trigger an automatic render of the selected preview. Requests use one serialized render queue: pending requests are replaced by the latest request, and obsolete completions cannot replace newer images. Automatic/session mode uses a 25 ms debounce and checks project inputs about every 50 ms; after fallback, input polling is 200 ms. Explicit CLI mode uses a 100 ms debounce and 200 ms input polling. Generated build directories are excluded. Use **R** to refresh the compiled preview catalog after adding or removing previews.
 
@@ -224,7 +224,7 @@ compose-preview --device --dismiss-dialog
 | `Enter` | Render selected preview (launch + capture with `--device`) |
 | `Esc` | Clear filter and exit search |
 | `j/k` or `↑/↓` | Navigate items in focused panel |
-| `s` | Render selected preview (capture screenshot with `--device`) |
+| `s` | Open screen sizes together; `b` inside toggles 200% fonts (`--device` retains screenshot capture) |
 | `f` | Live fullscreen preview — `0` fit, `1` 1:1, `+`/`-` zoom, arrows pan, `n`/`p` switch previews, `Esc` returns |
 | `w` | Toggle HD web preview viewer in browser |
 | `i` | Render selected preview; install APK via Gradle in `--device` mode |
@@ -262,6 +262,12 @@ Pressing `Enter` also renders the preview. Only device mode uses a capture delay
 
 Press `f` to enter the **managed live fullscreen viewer**. The pane and fullscreen share one presenter, render queue, generation checks, and cached PNG. Switching views reuses the image and its Kitty upload. Opening an uncached preview starts a render. Source edits keep rendering in either view; build errors retain the last-good image with a dirty badge and visible diagnostics. Resizing, zooming, and panning reuse the cached image without starting a build. Images clear while TUI dialogs are open and return when dismissed.
 
+Press `s` to open **screen sizes** for the selected function: compact (360×800 dp), phone (412×915 dp), and tablet (840×1180 dp). All three appear together, in columns on wide terminals and rows on narrow terminals. These are layout viewports, not named hardware profiles. Press `b` inside this window to switch all three between 100% and 200% fonts; `Esc` returns. No source annotations or configuration steps are required.
+
+On iTerm2, the size window sends one fitted native canvas containing all three images and their labels, through either its inline-image or Kitty transport. Resizing recomposes this canvas from the cached originals without rebuilding the project. Other Kitty terminals retain separate image placements.
+
+Sizes and fonts are rendered by Compose through a temporary compiled-class overlay; changing fonts is not image zoom. Sources and compiled project outputs stay untouched. The first underlying `@Preview` supplies settings such as theme and locale. Both font modes are cached separately across launches, keep last-good images marked dirty after edits, and refresh while the window is open. `w` shows a lossless sheet of all three in the existing web viewer; text terminals show thumbnails. This uses the same persistent/public renderer selection. Size overrides currently require the Android CLI's Gradle runfiles task and a single parameter-provider case; ordinary rendering remains available for other previews.
+
 | Fullscreen key | Action |
 |---|---|
 | `0` | Fit the image without enlarging a small source |
@@ -269,7 +275,8 @@ Press `f` to enter the **managed live fullscreen viewer**. The pane and fullscre
 | `+` / `-` | Zoom in / out |
 | Arrows or `h` / `j` / `k` / `l` | Pan the zoomed image |
 | `n` / `p`, Page Down / Up, Tab / Shift-Tab | Next / previous preview |
-| `r`, Enter, `s` | Render the selected preview again |
+| `r`, Enter | Render the selected preview again |
+| `s` | Open screen sizes (`b` toggles big fonts inside) |
 | `w` / `o` | Existing web viewer / open the PNG externally |
 | `Esc`, `f`, `q` | Return to the TUI |
 | Ctrl+C | Quit the application |

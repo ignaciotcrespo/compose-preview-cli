@@ -34,6 +34,7 @@ type Issue struct {
 }
 
 type Image struct {
+	ScreenID  string // verified screen-size overlay configuration
 	PreviewID string
 	MethodFQN string
 	Case      string // output filename distinguishes PreviewParameterProvider cases
@@ -176,8 +177,20 @@ func (a Android) Render(ctx context.Context, fqns []string) (Output, error) {
 	if len(seen) == 0 {
 		return Output{}, fmt.Errorf("no preview selected")
 	}
+	script, config, cleanup, err := prepareScreens(screenOptions(ctx))
+	if err != nil {
+		return Output{}, err
+	}
+	defer cleanup()
+	if script != "" {
+		args = append(args, "--", "-I", script, "-Pcompose.preview.screens="+config, "--no-configuration-cache")
+	}
 	data, stderr, runErr := a.command(ctx, args...)
-	return a.decodeRender(data, stderr, runErr, dir, seen, started)
+	output, err := a.decodeRender(data, stderr, runErr, dir, seen, started)
+	if err == nil {
+		err = identifyScreens(&output, screenOptions(ctx))
+	}
+	return output, err
 }
 
 func (a Android) decodeRender(data []byte, stderr string, runErr error, dir string, seen map[string]bool, started time.Time) (Output, error) {

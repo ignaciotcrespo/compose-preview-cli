@@ -102,6 +102,7 @@ type Model struct {
 	hostRendered      bool
 	discovering       bool
 	fullscreen        *fullscreenState
+	screens           *screensState
 	paneImage         previewImage
 	displayPoll       int
 	display           *imgrender.Display
@@ -314,6 +315,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if handled, cmd := m.updateDisplay(msg); handled {
+		return m, cmd
+	}
+	if handled, cmd := m.updateScreens(msg); handled {
 		return m, cmd
 	}
 	if handled, cmd := m.updateFullscreen(msg); handled {
@@ -694,6 +698,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// "s" captures screenshot of current preview
 		if key == "s" {
+			if m.host {
+				return m, m.openScreens()
+			}
 			return m, m.captureScreenshot()
 		}
 

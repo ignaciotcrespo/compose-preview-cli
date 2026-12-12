@@ -12,6 +12,7 @@ var ErrSuperseded = errors.New("render superseded by a newer request")
 type Request struct {
 	FQNs       []string
 	Generation string
+	Screens    *ScreenOptions
 }
 type Result struct {
 	Request Request
@@ -59,6 +60,10 @@ func (q *Queue) Submit(request Request) <-chan Result {
 		q.pending.result <- Result{Request: q.pending.request, Err: ErrSuperseded}
 	}
 	request.FQNs = append([]string(nil), request.FQNs...)
+	if request.Screens != nil {
+		options := *request.Screens
+		request.Screens = &options
+	}
 	q.pending = &job{request: request, result: result, sequence: q.sequence}
 	select {
 	case q.wake <- struct{}{}:
@@ -116,7 +121,11 @@ func (q *Queue) run() {
 		if next == nil {
 			continue
 		}
-		output, err := q.render(q.ctx, next.request.FQNs)
+		ctx := q.ctx
+		if next.request.Screens != nil {
+			ctx = context.WithValue(ctx, screenContextKey{}, next.request.Screens)
+		}
+		output, err := q.render(ctx, next.request.FQNs)
 		q.mu.Lock()
 		if q.ctx.Err() != nil {
 			err = context.Canceled

@@ -20,6 +20,9 @@ func (m Model) View() string {
 }
 
 func (m Model) view() string {
+	if m.screens != nil {
+		return m.screensView()
+	}
 	if m.fullscreen != nil {
 		return m.fullscreenView()
 	}
@@ -114,7 +117,7 @@ func (m Model) view() string {
 			screenshotTitle = fmt.Sprintf("Preview (%s)", previewAge)
 		}
 		if previewContent == "" {
-			previewContent = statusBarStyle.Render("  No screenshot\n  s to capture\n  enter auto-captures")
+			previewContent = statusBarStyle.Render("  No screenshot\n  enter to render")
 		}
 		if m.nativePane() && m.paneVisible() {
 			previewContent = strings.Repeat("\n", max(0, contentH-1)) + helpStyle.Render(" f fullscreen · w web")

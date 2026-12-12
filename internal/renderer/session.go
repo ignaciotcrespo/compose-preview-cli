@@ -339,13 +339,20 @@ func (s *Session) Render(ctx context.Context, fqns []string) (Output, error) {
 	}
 	defer os.RemoveAll(dir)
 	s.sequence++
+	script, config, cleanup, err := prepareScreens(screenOptions(ctx))
+	if err != nil {
+		return Output{}, err
+	}
+	defer cleanup()
 	request := struct {
-		ID      uint64   `json:"requestId"`
-		FQNs    []string `json:"fqns"`
-		Output  string   `json:"output"`
-		Changed []string `json:"changedPaths"`
-		Force   bool     `json:"forceRebuild"`
-	}{s.sequence, selected, dir, changed, force}
+		ID           uint64   `json:"requestId"`
+		FQNs         []string `json:"fqns"`
+		Output       string   `json:"output"`
+		Changed      []string `json:"changedPaths"`
+		Force        bool     `json:"forceRebuild"`
+		ScreenScript string   `json:"screenScript,omitempty"`
+		ScreenConfig string   `json:"screenConfig,omitempty"`
+	}{s.sequence, selected, dir, changed, force, script, config}
 	if err = json.NewEncoder(s.input).Encode(request); err != nil {
 		s.cancel()
 		return Output{}, fmt.Errorf("%w: send render: %w", ErrSessionUnavailable, err)
@@ -391,6 +398,9 @@ func (s *Session) Render(ctx context.Context, fqns []string) (Output, error) {
 		return Output{}, ErrInputsChanged
 	}
 	output.RendererPID = response.RendererPID
+	if err := identifyScreens(&output, screenOptions(ctx)); err != nil {
+		return Output{}, err
+	}
 	output.Fingerprint = after
 	output.Elapsed = time.Since(started)
 	output.BuildElapsed = time.Duration(response.Timings.Build * float64(time.Millisecond))

@@ -55,7 +55,7 @@ func TestManagedPaneAndFullscreenPTY(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(exe, "-test.run=^TestFullscreenAppProcess$")
-	cmd.Env = append(os.Environ(), "COMPOSE_TEST_FULLSCREEN=1", "COMPOSE_TEST_PROJECT="+root, "COMPOSE_TEST_SOURCE="+source, "COMPOSE_TEST_COUNTER="+counter, "COMPOSE_PREVIEW_SHARED_DIR="+filepath.Join(base, "viewer"), "COMPOSE_PREVIEW_CACHE_DIR="+filepath.Join(base, "cache"), "TERM=xterm-256color", "TERM_PROGRAM=", "COMPOSE_PREVIEW_ELECTRON=", "TMUX=", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd.Env = append(os.Environ(), "COMPOSE_TEST_FULLSCREEN=1", "COMPOSE_TEST_PROJECT="+root, "COMPOSE_TEST_SOURCE="+source, "COMPOSE_TEST_COUNTER="+counter, "COMPOSE_PREVIEW_SHARED_DIR="+filepath.Join(base, "viewer"), "COMPOSE_PREVIEW_CACHE_DIR="+filepath.Join(base, "cache"), "TERM=xterm-256color", "TERM_PROGRAM=", "LC_TERMINAL=", "COMPOSE_PREVIEW_ELECTRON=", "TMUX=", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	tty, err := pty.Start(cmd)
 	if err != nil {
 		t.Fatal(err)
@@ -224,6 +224,36 @@ func TestManagedPaneAndFullscreenPTY(t *testing.T) {
 	if bytes.Equal(secondWeb, fetchWeb()) {
 		t.Fatal("pane refresh did not update the existing web viewer")
 	}
+	mainWeb := fetchWeb()
+	sizesOffset := len(snapshot())
+	tty.Write([]byte("s"))
+	wait("three screen sizes", func(s string) bool {
+		return countRenders() == 4 && strings.Contains(s[sizesOffset:], "Screen sizes") && strings.Count(s[sizesOffset:], "a=t,f=100") >= 3
+	})
+	normalSizesWeb := fetchWeb()
+	if bytes.Equal(mainWeb, normalSizesWeb) {
+		t.Fatal("web viewer did not receive the size sheet")
+	}
+	fontOffset := len(snapshot())
+	tty.Write([]byte("b"))
+	wait("big fonts", func(s string) bool {
+		return countRenders() == 5 && strings.Contains(s[fontOffset:], "Fonts: 200%") && strings.Count(s[fontOffset:], "a=t,f=100") >= 3
+	})
+	if bytes.Equal(normalSizesWeb, fetchWeb()) {
+		t.Fatal("font toggle did not change the web image")
+	}
+	fontOffset = len(snapshot())
+	tty.Write([]byte("b"))
+	wait("cached normal fonts", func(s string) bool { return strings.Contains(s[fontOffset:], "Fonts: 100%") })
+	if countRenders() != 5 || !bytes.Equal(normalSizesWeb, fetchWeb()) {
+		t.Fatal("font toggle rebuilt instead of restoring its cached images")
+	}
+	backOffset := len(snapshot())
+	tty.Write([]byte("\x1b"))
+	wait("main pane after sizes", func(s string) bool { return strings.Contains(s[backOffset:], "Compose Preview Browser") })
+	if !bytes.Equal(mainWeb, fetchWeb()) {
+		t.Fatal("closing screen sizes did not restore the selected preview in web")
+	}
 	tty.Write([]byte("q"))
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
@@ -293,7 +323,7 @@ func TestManagedPaneAndFullscreenPTY(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if countRenders() != 3 {
+	if countRenders() != 5 {
 		t.Fatal("reopening the CLI regenerated its saved preview")
 	}
 	reopenedTTY.Write([]byte("q"))
@@ -340,10 +370,13 @@ func TestFullscreenAndroidProcess(t *testing.T) {
 		fmt.Printf(`{"success":true,"previews":[{"methodFqn":%q,"name":"Sample"}]}`, fqn)
 		os.Exit(0)
 	}
-	dir := ""
+	dir, screenConfig := "", ""
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "--output=") {
 			dir = strings.TrimPrefix(arg, "--output=")
+		}
+		if strings.HasPrefix(arg, "-Pcompose.preview.screens=") {
+			screenConfig = strings.TrimPrefix(arg, "-Pcompose.preview.screens=")
 		}
 	}
 	if dir == "" {
@@ -351,19 +384,45 @@ func TestFullscreenAndroidProcess(t *testing.T) {
 	}
 	source, _ := os.ReadFile(os.Getenv("COMPOSE_TEST_SOURCE"))
 	sum := sha256.Sum256(source)
-	img := image.NewNRGBA(image.Rect(0, 0, 1280, 800))
-	draw.Draw(img, img.Bounds(), image.NewUniform(color.NRGBA{R: sum[0], G: sum[1], B: sum[2], A: 255}), image.Point{}, draw.Src)
-	file, err := os.Create(filepath.Join(dir, "Sample_0.png"))
-	if err != nil {
-		os.Exit(4)
+	sizes := []image.Point{image.Pt(1280, 800)}
+	fontScale := 1.
+	if screenConfig != "" {
+		var options struct {
+			FontScale float64                       `json:"fontScale"`
+			Sizes     []struct{ Width, Height int } `json:"sizes"`
+		}
+		data, err := os.ReadFile(screenConfig)
+		if err != nil || json.Unmarshal(data, &options) != nil {
+			os.Exit(6)
+		}
+		sizes = nil
+		for _, size := range options.Sizes {
+			sizes = append(sizes, image.Pt(size.Width, size.Height))
+		}
+		fontScale = options.FontScale
 	}
-	if err = png.Encode(file, img); err != nil {
-		os.Exit(5)
+	var results []any
+	for i, size := range sizes {
+		img := image.NewNRGBA(image.Rect(0, 0, size.X, size.Y))
+		draw.Draw(img, img.Bounds(), image.NewUniform(color.NRGBA{R: sum[0], G: sum[1] ^ uint8(fontScale*40), B: sum[2], A: 255}), image.Point{}, draw.Src)
+		filename, previewID := fmt.Sprintf("Sample_%d.png", i), fqn+"_Sample"
+		if screenConfig != "" {
+			filename = fmt.Sprintf("SamplePreview_%d.png", i)
+			previewID = "SamplePreview"
+		}
+		file, err := os.Create(filepath.Join(dir, filename))
+		if err != nil {
+			os.Exit(4)
+		}
+		if png.Encode(file, img) != nil {
+			os.Exit(5)
+		}
+		file.Close()
+		results = append(results, map[string]any{"methodFqn": fqn, "previewId": previewID, "imagePath": file.Name()})
 	}
-	file.Close()
 	log, _ := os.OpenFile(os.Getenv("COMPOSE_TEST_COUNTER"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	log.WriteString(strconv.Itoa(int(sum[0])) + "\n")
 	log.Close()
-	json.NewEncoder(os.Stdout).Encode(map[string]any{"success": true, "results": []any{map[string]any{"methodFqn": fqn, "previewId": fqn + "_Sample", "imagePath": file.Name()}}})
+	json.NewEncoder(os.Stdout).Encode(map[string]any{"success": true, "results": results})
 	os.Exit(0)
 }

@@ -198,7 +198,7 @@ func (m Model) renderHelp() string {
 		webLabel = "w stop web"
 	}
 	if m.host {
-		return helpStyle.Render(" enter render · s render · f fullscreen HD · " + webLabel + " · R discover · / filter · q quit")
+		return helpStyle.Render(" enter render · s screen sizes · f fullscreen HD · " + webLabel + " · R discover · / filter · q quit")
 	}
 	parts := []string{"enter run", "s screenshot", "f fullscreen HD", webLabel, "i install", "/ filter", "d device", "x kill emu", "q quit"}
 	return helpStyle.Render(" " + strings.Join(parts, " · "))

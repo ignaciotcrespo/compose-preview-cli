@@ -124,7 +124,13 @@ func (m *Model) updateFullscreen(msg tea.Msg) (bool, tea.Cmd) {
 			return true, tea.Quit
 		case "w", "o", "R":
 			return false, nil // existing web/export/catalog actions
-		case "enter", "s", "r":
+		case "s":
+			if m.host {
+				m.closeFullscreen()
+				return true, m.openScreens()
+			}
+			return true, m.startFullscreenRender()
+		case "enter", "r":
 			return true, m.startFullscreenRender()
 		case "n", "pgdown", "tab", "p", "pgup", "shift+tab":
 			if !m.host && m.capturing {
@@ -260,7 +266,7 @@ func (m Model) fullscreenView() string {
 		status = "Terminal graphics error: " + m.display.Err().Error() + " · w opens web"
 	}
 	rows[height-2] = " " + strings.ReplaceAll(status, "\n", " ")
-	rows[height-1] = " 0 fit · 1 1:1 · +/- zoom · arrows pan · n/p preview · r render · w web · esc back"
+	rows[height-1] = " 0 fit · 1 1:1 · +/- zoom · arrows pan · n/p preview · s sizes · r render · w web · esc back"
 	for i := range rows {
 		rows[i] = ansi.Truncate(rows[i], width, "")
 	}

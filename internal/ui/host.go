@@ -98,12 +98,19 @@ func (m Model) selectedPreview() (scanner.PreviewFunc, bool) {
 	return previews[m.state.PreviewSel], true
 }
 func (m Model) selectionKey() string {
+	if m.screens != nil {
+		return m.screens.boardKey()
+	}
 	if p, ok := m.selectedPreview(); ok {
 		return p.CacheKey()
 	}
 	return ""
 }
 func (m Model) publishSelection() {
+	if m.screens != nil {
+		m.publishScreens()
+		return
+	}
 	if p, ok := m.selectedPreview(); ok {
 		if message, failed := m.previewErrors[p.FQN]; failed {
 			m.screenshotCache.SignalError(p.FQN, message, p.CacheKey())
@@ -119,6 +126,9 @@ func (m Model) publishSelection() {
 	}
 }
 func (m *Model) startHostRender() tea.Cmd {
+	if m.screens != nil {
+		return m.startScreenRender()
+	}
 	p, ok := m.selectedPreview()
 	if !ok {
 		m.errorMsg = "No preview selected"
@@ -193,7 +203,7 @@ func (m *Model) updateHost(msg tea.Msg) (bool, tea.Cmd) {
 			m.previewErrors[msg.preview.FQN] = msg.result.Err.Error()
 			if p, ok := m.selectedPreview(); ok && p.FQN == msg.preview.FQN {
 				m.errorMsg = "Render failed: " + msg.result.Err.Error()
-				m.screenshotCache.SignalError(p.FQN, msg.result.Err.Error(), p.CacheKey())
+				m.publishSelection()
 			}
 			return true, nil
 		}
@@ -201,7 +211,13 @@ func (m *Model) updateHost(msg tea.Msg) (bool, tea.Cmd) {
 		// Its before/after fingerprint was stable, so use that generation directly.
 		m.sourceFingerprint = msg.result.Output.Fingerprint
 		m.screenshotCache.SetGeneration(m.sourceFingerprint)
-		if err := m.applyHostOutput(msg.result.Output); err != nil {
+		var cacheErr error
+		if options := msg.result.Request.Screens; options != nil {
+			cacheErr = m.applyScreenOutput(msg.result.Output, *options)
+		} else {
+			cacheErr = m.applyHostOutput(msg.result.Output)
+		}
+		if err := cacheErr; err != nil {
 			m.errorMsg = err.Error()
 			m.previewErrors[msg.preview.FQN] = err.Error()
 			m.publishSelection()
@@ -231,6 +247,9 @@ func (m *Model) updateHost(msg tea.Msg) (bool, tea.Cmd) {
 		m.statusMsg = fmt.Sprintf("Discovered %d previews", len(msg.result.AllPreviews))
 		m.errorMsg = ""
 		m.publishSelection()
+		if m.screens != nil {
+			return true, m.ensureScreens()
+		}
 		return true, nil
 	}
 	return false, nil

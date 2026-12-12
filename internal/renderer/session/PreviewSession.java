@@ -74,6 +74,11 @@ public final class PreviewSession {
                     var arguments=new ArrayList<String>(List.of("-I",packs.resolve("gradle/plugin/compose-preview-init.gradle").toString(),
                         "-Pcom.android.cli.gradle.plugin.dir="+packs.resolve("gradle/plugin"),"--console=plain"));
                     if(request.get("forceRebuild").getAsBoolean()) arguments.add("--rerun-tasks");
+                    if(request.has("screenScript")) {
+                        arguments.add("-I"); arguments.add(request.get("screenScript").getAsString());
+                        arguments.add("-Pcompose.preview.screens="+request.get("screenConfig").getAsString());
+                        arguments.add("--no-configuration-cache");
+                    }
                     connection.newBuild().forTasks(task,"--compose-preview-manifest-file="+manifest)
                         .withArguments(arguments.toArray(String[]::new))
                         .withCancellationToken(cancellation.token()).setStandardOutput(buildLog).setStandardError(buildLog).run();

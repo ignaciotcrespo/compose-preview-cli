@@ -59,11 +59,12 @@ type Frame struct {
 }
 
 // Display serializes text and graphics output. Native graphics never enter
-// Lipgloss or Bubble Tea's text-diff buffer. The presenter owns only its image ID.
+// Lipgloss or Bubble Tea's text-diff buffer. The presenter owns its image IDs.
 type Display struct {
 	mu                                                                sync.Mutex
 	out                                                               io.Writer
 	mode, backend                                                     GraphicsMode
+	iterm                                                             bool
 	tty, mux, tmux, legacy, legacyConfirmed, started, closed, probing bool
 	geometry                                                          Geometry
 	frame                                                             Frame
@@ -74,6 +75,7 @@ type Display struct {
 	imageID                                                           uint32
 	frameSerial                                                       uint64
 	err                                                               error
+	slots                                                             []*Display
 }
 
 func NewDisplay(out io.Writer, mode GraphicsMode) *Display {
@@ -86,6 +88,7 @@ func NewDisplay(out io.Writer, mode GraphicsMode) *Display {
 	d := &Display{out: out, mode: mode, backend: GraphicsText, geometry: TerminalGeometry(out), tty: TerminalOutput(out), imageID: id, mux: os.Getenv("TMUX") != "" || strings.HasPrefix(os.Getenv("TERM"), "screen")}
 	d.tmux = os.Getenv("TMUX") != ""
 	name := os.Getenv("TERM_PROGRAM")
+	d.iterm = name == "iTerm.app" || os.Getenv("LC_TERMINAL") == "iTerm2"
 	d.legacy = name == "iTerm.app" || name == "WezTerm" || os.Getenv("LC_TERMINAL") == "iTerm2"
 	if mode == GraphicsNone {
 		d.backend = GraphicsNone
@@ -107,8 +110,16 @@ func (d *Display) Fd() uintptr {
 func (d *Display) Read(p []byte) (int, error) { return 0, io.EOF }
 func (d *Display) Name() string               { return "compose-preview display" }
 func (d *Display) Backend() GraphicsMode      { d.mu.Lock(); defer d.mu.Unlock(); return d.backend }
-func (d *Display) Geometry() Geometry         { d.mu.Lock(); defer d.mu.Unlock(); return d.geometry }
-func (d *Display) Err() error                 { d.mu.Lock(); defer d.mu.Unlock(); return d.err }
+
+// iTerm2 can advertise Kitty as well as OSC 1337. Use one canvas for a grid on
+// either transport; individual native placements are unreliable there.
+func (d *Display) NeedsCanvas() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.backend == GraphicsITerm || (d.backend == GraphicsKitty && d.iterm)
+}
+func (d *Display) Geometry() Geometry { d.mu.Lock(); defer d.mu.Unlock(); return d.geometry }
+func (d *Display) Err() error         { d.mu.Lock(); defer d.mu.Unlock(); return d.err }
 func (d *Display) ObserveGeometry(g Geometry) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -204,14 +215,52 @@ func (d *Display) AcceptReply(reply TerminalReply) {
 	}
 }
 func (d *Display) SetFrame(f Frame) bool {
+	return d.SetFrames([]Frame{f})
+}
+
+// SetFrames keeps a separately owned native image for each visible viewport.
+// All placements wait for the same text-layout marker.
+func (d *Display) SetFrames(frames []Frame) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	old := d.frame
-	changed := old.Active != f.Active || old.Hash != f.Hash || old.Layout != f.Layout || (len(old.PNG) == 0) != (len(f.PNG) == 0)
+	f := Frame{}
+	if len(frames) > 0 {
+		f = frames[0]
+	}
+	changed := d.setFrame(f)
+	for len(d.slots) < len(frames)-1 {
+		id := d.imageID ^ (uint32(len(d.slots)+1) << 16)
+		if id < 256 {
+			id += 256
+		}
+		d.slots = append(d.slots, &Display{out: d.out, imageID: id})
+	}
+	for index, slot := range d.slots {
+		slot.mu.Lock()
+		slot.backend, slot.tmux = d.backend, d.tmux
+		next := Frame{}
+		if index+1 < len(frames) {
+			next = frames[index+1]
+		}
+		if slot.setFrame(next) {
+			changed = true
+		}
+		slot.mu.Unlock()
+	}
 	if changed {
 		d.frameSerial++
 		d.ready = false
+		for _, slot := range d.slots {
+			slot.mu.Lock()
+			slot.ready = false
+			slot.mu.Unlock()
+		}
 	}
+	return changed
+}
+func (d *Display) setFrame(f Frame) bool {
+	old := d.frame
+	changed := old.Active != f.Active || old.Hash != f.Hash || old.Layout != f.Layout || (len(old.PNG) == 0) != (len(f.PNG) == 0)
 	d.frame = f
 	d.dirty = d.dirty || changed
 	return changed
@@ -242,41 +291,54 @@ func (d *Display) deleteImage() string {
 func (d *Display) Write(p []byte) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.lockSlots()
+	defer d.unlockSlots()
 	inputLength := len(p)
 	if markers := frameMarker.FindAllSubmatch(p, -1); len(markers) > 0 {
 		serial, _ := strconv.ParseUint(string(markers[len(markers)-1][1]), 10, 64)
 		d.ready = serial == d.frameSerial
 		p = frameMarker.ReplaceAll(p, nil)
 	}
-	// Terminal shutdown must never repaint an image onto the restored main screen.
-	exiting := bytes.Contains(p, []byte("\x1b[?1049l"))
-	// Erase a moved inline image before repainting text. Its old rectangle can
-	// contain neighboring panes after a fullscreen/pane transition or resize.
-	if d.visible && d.backend == GraphicsITerm && d.painted != d.frame.Layout {
-		if err := d.clear(); err != nil {
+	surfaces := d.surfaces()
+	for _, surface := range surfaces {
+		surface.ready = d.ready
+		if err := surface.prepareWrite(p); err != nil {
+			d.err = err
 			return 0, err
-		}
-	}
-	if exiting || !d.frame.Active || len(d.frame.PNG) == 0 {
-		if err := d.clear(); err != nil {
-			return 0, err
-		}
-		if exiting {
-			d.frame = Frame{}
 		}
 	}
 	n, err := d.out.Write(p)
 	if err != nil {
 		return n, err
 	}
-	// A terminal clear can evict image data as well as placements.
-	if bytes.Contains(p, []byte("\x1b[2J")) {
-		d.hasUpload = false
-		d.dirty = true
+	for _, surface := range surfaces {
+		if err := surface.paint(); err != nil {
+			d.err = err
+			return n, err
+		}
 	}
+	return inputLength, nil
+}
+
+// Each batch clears every old inline image before writing text or painting any
+// new image. Cell erasure can invalidate inline images sharing the same rows.
+// Recursive per-slot Write/Present calls would clear earlier painted columns.
+func (d *Display) surfaces() []*Display { return append([]*Display{d}, d.slots...) }
+func (d *Display) lockSlots() {
+	for _, slot := range d.slots {
+		slot.mu.Lock()
+	}
+}
+func (d *Display) unlockSlots() {
+	for _, slot := range d.slots {
+		slot.mu.Unlock()
+	}
+}
+func (d *Display) paint() error {
 	if d.closed || !d.frame.Active || len(d.frame.PNG) == 0 || !d.native() || !d.ready {
-		return inputLength, nil
+		return nil
 	}
+	var err error
 	if d.backend == GraphicsKitty {
 		err = d.drawKitty()
 	} else {
@@ -284,12 +346,40 @@ func (d *Display) Write(p []byte) (int, error) {
 	}
 	if err != nil {
 		d.err = err
-		return n, err
+		return err
 	}
 	d.dirty = false
 	d.visible = true
 	d.painted = d.frame.Layout
-	return inputLength, nil
+	return nil
+}
+
+// Erase every old rectangle before writing any new text around the viewports.
+func (d *Display) prepareWrite(p []byte) error {
+	// Terminal shutdown must never repaint an image onto the restored main screen.
+	exiting := bytes.Contains(p, []byte("\x1b[?1049l"))
+	// Clear the old inline canvas before text or any images in this batch. A
+	// transition or resize can assign its cells to another viewport.
+	if d.visible && d.backend == GraphicsITerm {
+		if err := d.clear(); err != nil {
+			return err
+		}
+		d.dirty = true
+	}
+	if exiting || !d.frame.Active || len(d.frame.PNG) == 0 {
+		if err := d.clear(); err != nil {
+			return err
+		}
+		if exiting {
+			d.frame = Frame{}
+		}
+	}
+	// A terminal clear can evict image data as well as placements.
+	if bytes.Contains(p, []byte("\x1b[2J")) {
+		d.hasUpload = false
+		d.dirty = true
+	}
+	return nil
 }
 func (d *Display) drawKitty() error {
 	var b strings.Builder
@@ -351,11 +441,6 @@ func cropPNG(data []byte, rect image.Rectangle) ([]byte, error) {
 	return b.Bytes(), err
 }
 func (d *Display) drawITerm() error {
-	if d.visible {
-		if _, err := io.WriteString(d.out, d.eraseCanvas()); err != nil {
-			return err
-		}
-	}
 	l := d.frame.Layout
 	data, err := cropPNG(d.frame.PNG, l.Source)
 	if err != nil {
@@ -376,6 +461,9 @@ func (d *Display) Close() error {
 		return nil
 	}
 	d.closed = true
+	for _, slot := range d.slots {
+		_ = slot.Close()
+	}
 	err := d.clear()
 	d.frame = Frame{}
 	return err
@@ -413,29 +501,49 @@ func (d *Display) clear() error {
 func (d *Display) Present() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.closed || !d.dirty {
+	d.lockSlots()
+	defer d.unlockSlots()
+	if d.closed {
 		return
 	}
-	if !d.frame.Active || len(d.frame.PNG) == 0 {
-		d.err = d.clear()
-		d.dirty = false
+	surfaces := d.surfaces()
+	changed := false
+	for _, surface := range surfaces {
+		changed = changed || surface.dirty
+	}
+	if !changed {
 		return
 	}
 	if !d.ready {
+		// Keep last-good pixels until text establishes the replacement layout.
+		// Explicitly hidden/empty viewports still release their old images now.
+		for _, surface := range surfaces {
+			if !surface.frame.Active || len(surface.frame.PNG) == 0 {
+				if err := surface.clear(); err != nil {
+					d.err = err
+					return
+				}
+				surface.dirty = false
+			}
+		}
 		return
 	}
-	if !d.native() {
-		return
+	// Use the same ordering as Write, including when a removed slot must clear
+	// its old rectangle before another viewport reuses those terminal cells.
+	for _, surface := range surfaces {
+		if err := surface.prepareWrite(nil); err != nil {
+			d.err = err
+			return
+		}
+		if !surface.frame.Active || len(surface.frame.PNG) == 0 {
+			surface.dirty = false
+		}
 	}
-	if d.backend == GraphicsKitty {
-		d.err = d.drawKitty()
-	} else {
-		d.err = d.drawITerm()
-	}
-	if d.err == nil {
-		d.dirty = false
-		d.visible = true
-		d.painted = d.frame.Layout
+	for _, surface := range surfaces {
+		if err := surface.paint(); err != nil {
+			d.err = err
+			return
+		}
 	}
 }
 
