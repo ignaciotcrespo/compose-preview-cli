@@ -174,6 +174,46 @@ func TestCompiledDiscoveryIncludesUnknownSourcePreviews(t *testing.T) {
 	}
 }
 
+func TestCompiledDiscoveryRetainsMultiPreviewUsageLocation(t *testing.T) {
+	a := fakeClient(t, "")
+	dir := filepath.Join(a.Root, "feature", "src", "main", "kotlin")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "Custom.kt")
+	for file, data := range map[string]string{
+		filepath.Join(a.Root, "feature", "build.gradle.kts"): "",
+		path: `package com.example
+@Preview(name = "Source light")
+@Preview(name = "Source dark")
+annotation class ThemePreviews
+
+@ThemePreviews
+@Composable
+fun CustomPreview() {}
+`,
+	} {
+		if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source := scanner.Scan(a.Root)
+	if len(source.AllPreviews) != 2 {
+		t.Fatalf("multi-preview not expanded: %+v", source)
+	}
+	result, err := a.Discover(context.Background(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.AllPreviews) != 2 {
+		t.Fatalf("source configurations replaced the compiled catalog: %+v", result.AllPreviews)
+	}
+	p := result.AllPreviews[1]
+	if p.FilePath != path || p.LineNumber != 6 || p.Module != ":feature" || p.PreviewName != "Custom" {
+		t.Fatalf("compiled metadata or multi-preview source location lost: %+v", p)
+	}
+}
+
 func TestBuildFailurePreservesDiagnostics(t *testing.T) {
 	for _, scenario := range []string{"buildFailure", "buildFailureExit"} {
 		for _, action := range []string{"list", "render"} {

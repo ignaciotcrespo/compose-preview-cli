@@ -24,7 +24,7 @@ compose-preview --list --target :app@debug
 compose-preview --screenshot LoginPreview --target :app@debug --output login.png
 ```
 
-The target defaults to `:app@debug`, then `:composeApp@debug`, then the first module with previews. Specify a target explicitly for product flavors or another module. Previews in workspace dependencies are included. Compiled discovery supports custom MultiPreview annotations; source locations are shown when the lightweight scanner can match them.
+The target defaults to `:app@debug`, then `:composeApp@debug`, then the first module with previews. Specify a target explicitly for product flavors or another module. Previews in workspace dependencies are included. The source scanner recursively expands custom multi-preview annotations such as `@ThemePreviews`, including wrappers defined in other scanned modules. It resolves packages, imports, import aliases, and nested wrappers, and keeps each underlying `@Preview` name and configuration as a separate entry. Source locations point to the wrapper usage on the function. Compiled discovery remains authoritative for the selected target, including annotations supplied by binary dependencies whose source is outside the scanned project.
 
 For a standalone library whose `build.gradle.kts` is in the project root, the target is `@debug`, not `:app@debug`. Root libraries are detected automatically, so you can omit `--target`:
 

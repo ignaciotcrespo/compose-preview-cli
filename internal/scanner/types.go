@@ -2,7 +2,7 @@ package scanner
 
 import "encoding/json"
 
-// PreviewFunc represents a discovered @Preview composable function.
+// PreviewFunc represents one direct or expanded @Preview configuration.
 type PreviewFunc struct {
 	PreviewID    string            // canonical renderer preview/configuration ID
 	Case         string            // renderer output filename (parameter-provider case)
@@ -10,7 +10,7 @@ type PreviewFunc struct {
 	FunctionName string            // e.g. "MyButtonPreview"
 	FQN          string            // Package + "." + FunctionName
 	FilePath     string            // absolute path to .kt file
-	LineNumber   int               // line of @Preview annotation
+	LineNumber   int               // line of the direct annotation or wrapper usage
 	PreviewName  string            // from @Preview(name = "...")
 	Params       map[string]string // other @Preview params
 	Module       string            // gradle module name (e.g. ":app")
