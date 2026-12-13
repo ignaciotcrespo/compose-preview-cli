@@ -1,0 +1,42 @@
+{
+  "capturedAt": "2026-12-13T02:30:19.083Z",
+  "command": "node scripts/capture_readme.mjs",
+  "sample": "examples/daylight",
+  "sourceSha256": "5583e46cc055f236cd2761be7c840f88b16261f3843b71c58f36aff0b30f4246",
+  "capture": "Chrome DevTools Protocol, unmodified viewport screenshots of the shipped page; real PTY and Android renderer",
+  "platform": "darwin/arm64",
+  "browserVersion": "Google Chrome 158.0.8127.108",
+  "androidVersion": "1.1.17205650",
+  "renderer": "auto",
+  "graphics": "none (browser displays original PNGs)",
+  "files": [
+    {
+      "file": "web-viewer.png",
+      "description": "Real web viewer with the PTY-backed TUI and original Compose preview.",
+      "sha256": "f6a484d527375c848fc4859d28d6654321572b118201aa7c4ca16343873a4832",
+      "width": 1600,
+      "height": 1050
+    },
+    {
+      "file": "daylight.png",
+      "description": "Original PNG produced by the Android renderer; no device frame or image editing.",
+      "sha256": "6e0cc0a3cfda84f056e7635e53b72a900ab85801adacde0c6e54cb1602d66ec2",
+      "width": 1133,
+      "height": 2516
+    },
+    {
+      "file": "screen-sizes.png",
+      "description": "Real web screen-size view: Compact, Phone and Tablet at 100% fonts.",
+      "sha256": "8a1723e8d32a5418a3d6031a2cd3eb5fe5a3d910c05fd245b32d59318123e991",
+      "width": 1600,
+      "height": 1050
+    },
+    {
+      "file": "big-fonts.png",
+      "description": "The same live web view after toggling 200% fonts.",
+      "sha256": "8a73629bdd057dadd22abe1311b954da49f3f5a016ca1012a11622b35fc6865f",
+      "width": 1600,
+      "height": 1050
+    }
+  ]
+}
