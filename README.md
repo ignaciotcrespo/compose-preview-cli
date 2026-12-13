@@ -4,9 +4,9 @@ Browse and render Jetpack Compose `@Preview` functions from a terminal, without 
 
 [![Tests](https://github.com/ignaciotcrespo/compose-preview-cli/actions/workflows/test.yml/badge.svg)](https://github.com/ignaciotcrespo/compose-preview-cli/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![The real web viewer: preview browser in the TUI and a full-quality Compose preview](docs/screenshots/web-viewer.png)
+[![Watch the compose-preview-cli promo showing Jetpack Compose previews in the terminal](docs/promo/cover.png)](docs/promo/compose-preview-cli.mp4)
 
-The screenshots use the included [Daylight Android sample](examples/daylight). They are captured automatically from the running web viewer, with real Android-rendered images and a real TUI session. [Capture instructions and provenance](docs/screenshots/README.md).
+[▶ Watch the 40-second demo](docs/promo/compose-preview-cli.mp4) · [Smaller 720p version](docs/promo/compose-preview-cli-720p.mp4)
 
 ## Install a published release
 
@@ -74,6 +74,10 @@ Inside the window, **b** switches all three images between **100% and 200% font 
 ![Real screen-size view after toggling big fonts to 200 percent](docs/screenshots/big-fonts.png)
 
 ## Terminal and web display
+
+![The web viewer showing the terminal preview browser beside a full-resolution Compose preview](docs/screenshots/web-viewer.png)
+
+The screenshots use the included [Daylight Android sample](examples/daylight). They are captured automatically from the running web viewer, with real Android-rendered images and a real TUI session. [Capture instructions and provenance](docs/screenshots/README.md).
 
 The main TUI preview pane and fullscreen viewer share a managed image presenter. Compatible Kitty-graphics and iTerm2 terminals display native images; other terminals use text thumbnails. Automatic detection is best effort. Terminal version, multiplexers, SSH and terminal settings can affect support. A visible warning recommends **`--web`** when high-quality graphics cannot be confirmed.
 
