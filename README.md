@@ -8,6 +8,20 @@ Browse and render Jetpack Compose `@Preview` functions from a terminal, without 
 
 The screenshots use the included [Daylight Android sample](examples/daylight). They are captured automatically from the running web viewer, with real Android-rendered images and a real TUI session. [Capture instructions and provenance](docs/screenshots/README.md).
 
+## Install a published release
+
+Check the [release notes](https://github.com/ignaciotcrespo/compose-preview-cli/releases) for which features a tagged binary includes.
+
+```sh
+brew tap ignaciotcrespo/tap
+brew install compose-preview-cli
+
+# Or, with the Go version required by the selected release:
+go install github.com/ignaciotcrespo/compose-preview-cli/cmd/compose-preview@latest
+```
+
+Prebuilt archives are available on [GitHub Releases](https://github.com/ignaciotcrespo/compose-preview-cli/releases). Check `compose-preview --version` and `--help` after installation. In the examples above, replace `./compose-preview` with `compose-preview` for an installed binary.
+
 ## Try it
 
 This README describes the current source tree. Published tags may have an older feature set; build this checkout to reproduce the screenshots.
@@ -151,20 +165,6 @@ Editor integrations can keep one process open with `--session-stdio` and send JS
 ```
 
 Send the next render after saving an edit. Responses include the backend, PNG paths/hashes, input fingerprint, errors and timings. Public CLI build/render phase timings are unavailable; only its total is measured. EOF also closes the session.
-
-## Install a published release
-
-Check the [release notes](https://github.com/ignaciotcrespo/compose-preview-cli/releases) for which features a tagged binary includes.
-
-```sh
-brew tap ignaciotcrespo/tap
-brew install compose-preview-cli
-
-# Or, with the Go version required by the selected release:
-go install github.com/ignaciotcrespo/compose-preview-cli/cmd/compose-preview@latest
-```
-
-Prebuilt archives are available on [GitHub Releases](https://github.com/ignaciotcrespo/compose-preview-cli/releases). Check `compose-preview --version` and `--help` after installation. In the examples above, replace `./compose-preview` with `compose-preview` for an installed binary.
 
 ## Optional device mode
 
