@@ -95,7 +95,7 @@ func (c *Cache) path(key string) string {
 	return filepath.Join(c.dir, fmt.Sprintf("%x.json", sha256.Sum256([]byte(key))))
 }
 func (c *Cache) Get(key string) *Entry {
-	data, err := os.ReadFile(c.path(key))
+	data, err := readSnapshot(c.path(key))
 	if err != nil {
 		return nil
 	}
@@ -139,7 +139,7 @@ func (c *Cache) SavePreviews(fqn string, previews []scanner.PreviewFunc) error {
 	return atomicWrite(c.path("catalog:"+fqn), data)
 }
 func (c *Cache) Previews(fqn string) []scanner.PreviewFunc {
-	data, err := os.ReadFile(c.path("catalog:" + fqn))
+	data, err := readSnapshot(c.path("catalog:" + fqn))
 	if err != nil {
 		return nil
 	}
